@@ -2,13 +2,11 @@
 import { verifyKey, InteractionType, InteractionResponseType } from "discord-interactions";
 import { tierOf, gradeOf, GRADE_EMOJI } from "@/lib/scoring";
 
-
-export async function POST(req: Request) {
  /** 
   * Handles POST requests to the Discord API endpoint. 
   * Verifies the request signature and processes interaction commands.
   * */
-
+export async function POST(req: Request) {
 
   // 1. Prove the request really came from Discord.
   const signature = req.headers.get("x-signature-ed25519") ?? "";
