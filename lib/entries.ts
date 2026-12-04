@@ -13,8 +13,8 @@ export type Entry = EntryValue & {
   memberId: string; day: Day; grade: Grade; points: number; loggedBy: string;
 };
 
-const weekDoc = (week: string) => db.collection("weeks").doc(week);
-const entryDoc = (week: string, memberId: string, day: Day) =>
+export const weekDoc = (week: string) => db.collection("weeks").doc(week);
+export const entryDoc = (week: string, memberId: string, day: Day) =>
   weekDoc(week).collection("entries").doc(`${memberId}_${day}`);
 
 export async function getEntry(week: string, memberId: string, day: Day): Promise<Entry | null> {

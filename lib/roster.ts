@@ -93,3 +93,9 @@ export async function addNickname(memberId: string, nickname: string) {
   invalidateCache();
   return { ok: true as const, key };
 }
+
+/** Archive (false) or restore (true) a member. History is always kept. */
+export async function setActive(memberId: string, active: boolean) {
+  await members.doc(memberId).update({ active });
+  invalidateCache();
+}
