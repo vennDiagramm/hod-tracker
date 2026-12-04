@@ -1,7 +1,7 @@
 // libs for Discord interactions
 import { verifyKey, InteractionType, InteractionResponseType } from "discord-interactions";
 import { tierOf, gradeOf, GRADE_EMOJI } from "@/lib/scoring";
-import { handleRoster, handleRosterAutocomplete } from "@/lib/commands/roster";
+import { handleRoster, handleRosterAutocomplete, handleRosterButton } from "@/lib/commands/roster";
 
  /** 
   * Handles POST requests to the Discord API endpoint. 
@@ -29,6 +29,11 @@ export async function POST(req: Request) {
   // Autocomplete: Discord asking for suggestions while someone types.
   if (interaction.type === InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE && interaction.data.name === "roster") {
     return handleRosterAutocomplete(interaction);
+  }
+
+  // Button clicks: custom_id tells us which feature the button belongs to.
+  if (interaction.type === InteractionType.MESSAGE_COMPONENT && interaction.data.custom_id.startsWith("roster:")) {
+    return handleRosterButton(interaction);
   }
 
   // 3. The /grade command.

@@ -2,8 +2,8 @@
  * /roster add | list | nickname  (+ autocomplete for member names)
  */
 import { InteractionResponseType } from "discord-interactions";
-import { reply, isLeader, whoIs } from "../discord";
-import { addMember, listMembers, resolveMember, addNickname } from "../roster";
+import { reply, isLeader, whoIs, button, replyWithButtons, update } from "../discord";
+import { addMember, listMembers, resolveMember, addNickname, findMember } from "../roster";
 import { rankCandidates } from "../match";
 
 export async function handleRoster(interaction: any) {
@@ -17,11 +17,32 @@ export async function handleRoster(interaction: any) {
   switch (sub.name) {
     case "add": {
       const name = String(opt("name")).trim();
-      const result = await addMember(name, whoIs(interaction));
-      if (!result.ok) {
-        const archived = result.existing.active ? "" : " (archived)";
-        return reply(`⚠️ **${result.existing.name}** is already on the roster${archived}.`);
+
+      // Exact match (name or nickname): already there.
+      const exact = await findMember(name);
+      if (exact) {
+        const archived = exact.active ? "" : " (archived)";
+        return reply(`⚠️ **${exact.name}** is already on the roster${archived}.`);
       }
+
+      // Close matches: ask before adding.
+      const similar = rankCandidates(name, await listMembers(true), 3).filter((c) => c.score >= 60);
+      if (similar.length) {
+        const list = similar.map((c) => `• ${c.member.name}`).join("\n");
+        return replyWithButtons(
+          `🤔 **${name}** isn't on the roster, but looks like:\n${list}\n\n` +
+          `Pick the member to save "${name}" as their nickname, or add a new member.`,
+          [
+            ...similar.map((c) => button(`It's ${c.member.name}`, `roster:nick:${c.member.id}:${name}`, 1)),
+            button("New member", `roster:addnew:${name}`, 3),
+            button("Cancel", "roster:cancel", 2),
+          ],
+        );
+      }
+
+      // Nothing similar: add right away.
+      const result = await addMember(name, whoIs(interaction));
+      if (!result.ok) return reply(`⚠️ **${result.existing.name}** is already on the roster.`);
       return reply(`✅ Added **${name}** to the roster.`);
     }
 
@@ -76,4 +97,38 @@ export async function handleRosterAutocomplete(interaction: any) {
     type: InteractionResponseType.APPLICATION_COMMAND_AUTOCOMPLETE_RESULT,
     data: { choices },
   });
+}
+
+/** Handles clicks on roster buttons. custom_id format: "roster:<action>:<data...>" */
+export async function handleRosterButton(interaction: any) {
+  if (!isLeader(interaction)) return update("🔒 Only leadership can do that.");
+
+  const [, action, ...rest] = String(interaction.data.custom_id).split(":");
+
+  if (action === "cancel") {
+    return update("Cancelled. Nothing was changed.");
+  }
+
+  if (action === "addnew") {
+    const name = rest.join(":");
+    const result = await addMember(name, whoIs(interaction));
+    return update(result.ok
+      ? `✅ Added **${name}** as a new member.`
+      : `⚠️ **${result.existing.name}** is already on the roster.`);
+  }
+
+  if (action === "nick") {
+    const [memberId, ...nameParts] = rest;
+    const nickname = nameParts.join(":"); // rejoin in case a name contains ":"
+    const member = await resolveMember(`id:${memberId}`);
+    if (!member) return update("❓ That member no longer exists.");
+
+    const result = await addNickname(member.id, nickname);
+    if (!result.ok && result.reason === "taken") {
+      return update(`⚠️ "${nickname}" already belongs to **${result.owner.name}**.`);
+    }
+    return update(`✅ Got it: **${nickname}** is **${member.name}**. Saved as a nickname.`);
+  }
+
+  return update("Unknown button.");
 }

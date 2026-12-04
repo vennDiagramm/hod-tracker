@@ -29,3 +29,25 @@ export function whoIs(interaction: any): string {
   const m = interaction.member;
   return m?.nick ?? m?.user?.global_name ?? m?.user?.username ?? "unknown";
 }
+
+/** A clickable button. Styles: 1 = blue, 2 = grey, 3 = green, 4 = red. */
+export function button(label: string, customId: string, style: 1 | 2 | 3 | 4 = 2) {
+  // Discord limits: label 80 chars, custom_id 100 chars (IGNs are short enough).
+  return { type: 2, style, label: label.slice(0, 80), custom_id: customId };
+}
+
+/** A private reply with one row of up to 5 buttons. */
+export function replyWithButtons(content: string, buttons: object[]) {
+  return Response.json({
+    type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+    data: { content, flags: 64, components: [{ type: 1, components: buttons.slice(0, 5) }] },
+  });
+}
+
+/** Edits the message a button was on, and removes its buttons. */
+export function update(content: string) {
+  return Response.json({
+    type: InteractionResponseType.UPDATE_MESSAGE,
+    data: { content, components: [] },
+  });
+}
