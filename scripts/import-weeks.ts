@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { FieldValue } from "firebase-admin/firestore";
 import { db } from "../lib/firebase";
 import { addMember, addNickname, findMember, setActive } from "../lib/roster";
-import { weekDoc, entryDoc } from "../lib/entries";
+import { weekDoc, entryDoc, rebuildSummary } from "../lib/entries";
 import { tierOf, gradeOf } from "../lib/scoring";
 import { DAYS, type Day } from "../lib/time";
 
@@ -102,6 +102,7 @@ async function importWeek(file: string, week: string) {
   }
 
   console.log(`${week}: ${rows.length} rows, ${writes.length} entries, ${unknown} unknown, ${mismatches} mismatches`);
+  console.log(`${week}: summary rebuilt from ${await rebuildSummary(week)} entries`);
 }
 
 async function main() {
