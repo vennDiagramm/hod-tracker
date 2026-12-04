@@ -1,6 +1,7 @@
 // libs for Discord interactions
 import { verifyKey, InteractionType, InteractionResponseType } from "discord-interactions";
 import { tierOf, gradeOf, GRADE_EMOJI } from "@/lib/scoring";
+import { handleRoster } from "@/lib/commands/roster";
 
  /** 
   * Handles POST requests to the Discord API endpoint. 
@@ -39,6 +40,11 @@ export async function POST(req: Request) {
     });
   }
 
-  // 4. If the command is not recognized, return an error response.
+  // 4. The /roster commands.
+  if (interaction.type === InteractionType.APPLICATION_COMMAND && interaction.data.name === "roster") {
+    return handleRoster(interaction);
+  }
+
+  // 5. If the command is not recognized, return an error response.
   return new Response("Unknown command", { status: 400 });
 }

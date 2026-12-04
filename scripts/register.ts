@@ -18,6 +18,22 @@ const commands = [
       },
     ],
   },
+
+    {
+    name: "roster",
+    description: "Manage the alliance roster",
+    options: [
+      {
+        type: 1, // 1 = SUB_COMMAND
+        name: "add",
+        description: "Add a member",
+        options: [
+          { type: 3, name: "name", description: "Full in-game name", required: true }, // 3 = STRING
+        ],
+      },
+      { type: 1, name: "list", description: "Show active members" },
+    ],
+  },
 ];
 
 /*
