@@ -15,6 +15,22 @@ const leaderboardCommands = [
   ["leaderboards-all", "AD results for everyone, 10 per page"],
 ].map(([name, description]) => ({ name, description, options: [weekOption] }));
 
+const archiveCommand = {
+  name: "leaderboards-archive",
+  description: "AD results for any past week",
+  options: [
+    { type: 3, name: "week", description: "Start typing a week number", required: true, autocomplete: true },
+    {
+      type: 3, name: "view", description: "Layout (default: Top 30)",
+      choices: [
+        { name: "Top 30", value: "top" },
+        { name: "By points", value: "group" },
+        { name: "Everyone", value: "all" },
+      ],
+    },
+  ],
+};
+
 const commands = [
   {
     name: "grade",
@@ -88,6 +104,7 @@ const commands = [
   },
 
   ...leaderboardCommands,
+  archiveCommand,
 ];
 
 /*

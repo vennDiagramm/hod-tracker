@@ -95,3 +95,37 @@ export function updateCard(card: Card) {
     data: { embeds: card.embeds, components: card.components ?? [] },
   });
 }
+
+// ---- Components V2 (card layouts) ------------------------------------------
+
+/** Message flag that switches a message to Components V2. */
+export const COMPONENTS_V2 = 1 << 15;
+
+/** A V2 message: a list of components, no content/embeds. */
+export type V2 = { components: object[] };
+
+/** A block of markdown text. */
+export const text = (content: string) => ({ type: 10, content });
+
+/** A thin divider line. spacing: 1 = small gap, 2 = large gap. */
+export const divider = (spacing: 1 | 2 = 1) => ({ type: 14, divider: true, spacing });
+
+/** The card itself, with a colored accent bar. */
+export const container = (accentColor: number, components: object[]) =>
+  ({ type: 17, accent_color: accentColor, components });
+
+/** Sends a V2 card. Public by default. */
+export function replyV2(msg: V2, ephemeral = false) {
+  return Response.json({
+    type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+    data: { components: msg.components, flags: COMPONENTS_V2 | (ephemeral ? 64 : 0) },
+  });
+}
+
+/** Redraws the V2 card a button was on. */
+export function updateV2(msg: V2) {
+  return Response.json({
+    type: InteractionResponseType.UPDATE_MESSAGE,
+    data: { components: msg.components, flags: COMPONENTS_V2 },
+  });
+}

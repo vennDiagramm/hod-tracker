@@ -3,7 +3,7 @@ import { verifyKey, InteractionType, InteractionResponseType } from "discord-int
 import { tierOf, gradeOf, GRADE_EMOJI } from "@/lib/scoring";
 import { handleRoster, handleRosterAutocomplete, handleRosterButton } from "@/lib/commands/roster";
 import { handleAd, handleAdAutocomplete, handleAdButton } from "@/lib/commands/ad";
-import { handleLeaderboard, handleLeaderboardButton } from "@/lib/commands/leaderboard";
+import { handleLeaderboard, handleLeaderboardButton, handleLeaderboardAutocomplete } from "@/lib/commands/leaderboard";
 
 // Run this function in Singapore, next to the Firestore database.
 export const preferredRegion = "sin1";
@@ -35,6 +35,7 @@ export async function POST(req: Request) {
   if (type === InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE) {
     if (name === "roster") return handleRosterAutocomplete(interaction);
     if (name === "ad") return handleAdAutocomplete(interaction);
+    if (name === "leaderboards-archive") return handleLeaderboardAutocomplete(interaction);
   }
 
   // 4. Slash commands.

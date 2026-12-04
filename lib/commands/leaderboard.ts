@@ -1,11 +1,15 @@
 /**
- * /leaderboards (top 30), /leaderboards-group (by points), /leaderboards-all (everyone)
- * Paged cards. Button id: lb:<kind>:<week>:<page>
+ * Leaderboard cards (Discord Components V2):
+ *   /leaderboards (top 30) · /leaderboards-group · /leaderboards-all · /leaderboards-archive
+ * Numbering is by position (1, 2, 3…); ties are listed alphabetically under one header.
+ * Button id: lb:<kind>:<week>:<page>
  */
-import { reply, row, replyCard, updateCard, escapeMd, type Card } from "../discord";
+import { InteractionResponseType } from "discord-interactions";
+import { reply, row, escapeMd, replyV2, updateV2, text, divider, container, type V2 } from "../discord";
 import { weekStandings, type Standing } from "../standings";
 import { gradeOf, GRADE_EMOJI } from "../scoring";
 import { DAYS, currentWeek, weekId, mondayOf, weekLabel, weekNumber, shiftWeeks } from "../time";
+import { weekChoices } from "../choices";
 
 type Kind = "top" | "group" | "all";
 
@@ -14,10 +18,11 @@ const KIND_BY_COMMAND: Record<string, Kind> = {
   "leaderboards-group": "group",
   "leaderboards-all": "all",
 };
-
 const TITLES: Record<Kind, string> = { top: "Top 30", group: "By points", all: "Everyone" };
 const PER_PAGE = 10;
 const CARD_COLOR = 0x5865f2; // placeholder: swap for the alliance color
+
+const plural = (n: number) => `${n} player${n === 1 ? "" : "s"}`;
 
 /** Mon→Sat as colored squares; ⬛ = not logged. */
 function squares(r: Standing): string {
@@ -27,36 +32,60 @@ function squares(r: Standing): string {
   }).join("");
 }
 
-/** "`18.` 🟩🟩🟩🟩🟩🟨 **85** · Afarbaxa638" */
-const line = (r: Standing) =>
-  `\`${String(r.rank).padStart(2, " ")}.\` ${squares(r)} **${r.points}** · ${escapeMd(r.member.name)}`;
+/**
+ * One page of a numbered list (top / all).
+ * Players are grouped under a "90 pts · 17 players" header per tie, divided by lines.
+ */
+function listPage(all: Standing[], start: number, count: number): object[] {
+  const rows = all.slice(start, start + count);
+  const parts: object[] = [];
 
-/** Splits a list into pages of `size`. */
-function chunk<T>(items: T[], size: number): T[][] {
-  const pages: T[][] = [];
-  for (let i = 0; i < items.length; i += size) pages.push(items.slice(i, i + size));
-  return pages;
-}
-
-/** One text block per points value; a group never splits across pages. */
-function groupPages(rows: Standing[]): string[] {
-  const blocks: string[] = [];
   for (let i = 0; i < rows.length; ) {
     const points = rows[i].points;
     let end = i;
     while (end < rows.length && rows[end].points === points) end++;
-    const names = rows.slice(i, end).map((r) => escapeMd(r.member.name));
-    blocks.push(`**${points} pts** · ${names.length} player${names.length === 1 ? "" : "s"}\n${names.join(" · ")}`);
+
+    const groupSize = all.filter((r) => r.points === points).length;
+    const continued = start + i > 0 && all[start + i - 1].points === points;
+    const lines = rows.slice(i, end).map((r, k) =>
+      `\`${String(start + i + k + 1).padStart(2, " ")}.\` ${squares(r)}  ${escapeMd(r.member.name)}`);
+
+    if (parts.length) parts.push(divider());
+    parts.push(text(`**${points} pts** · ${plural(groupSize)}${continued ? " · continued" : ""}\n${lines.join("\n")}`));
     i = end;
   }
+  return parts;
+}
 
-  const pages: string[] = [];
-  let current = "";
-  for (const block of blocks) {
-    if (current && current.length + block.length > 1500) { pages.push(current); current = ""; }
-    current += (current ? "\n\n" : "") + block;
+/** Grouped view: one block of names per points value. */
+function groupBlocks(all: Standing[]): string[] {
+  const blocks: string[] = [];
+  for (let i = 0; i < all.length; ) {
+    const points = all[i].points;
+    let end = i;
+    while (end < all.length && all[end].points === points) end++;
+    const names = all.slice(i, end).map((r) => escapeMd(r.member.name));
+    blocks.push(`**${points} pts** · ${plural(names.length)}\n${names.join(" · ")}`);
+    i = end;
   }
-  if (current) pages.push(current);
+  return blocks;
+}
+
+/** Packs blocks into pages (a group never splits; stays within Discord's limits). */
+function paginateBlocks(blocks: string[], maxChars = 1200, maxBlocks = 8): string[][] {
+  const pages: string[][] = [];
+  let current: string[] = [];
+  let size = 0;
+  for (const block of blocks) {
+    if (current.length && (size + block.length > maxChars || current.length >= maxBlocks)) {
+      pages.push(current);
+      current = [];
+      size = 0;
+    }
+    current.push(block);
+    size += block.length;
+  }
+  if (current.length) pages.push(current);
   return pages;
 }
 
@@ -65,60 +94,88 @@ function pageButton(label: string, customId: string, disabled: boolean) {
 }
 
 /** Builds one page of a leaderboard card. */
-export async function buildLeaderboard(kind: Kind, week: string, page: number): Promise<Card> {
+export async function buildLeaderboard(kind: Kind, week: string, page: number): Promise<V2> {
   const monday = mondayOf(week);
-  const isCurrent = week === weekId(currentWeek().monday);
-  const rows = await weekStandings(week, isCurrent);
+  const all = await weekStandings(week, week === weekId(currentWeek().monday));
 
-  let pages: string[];
+  let pages: object[][] = [];
   let note = "";
-  if (kind === "group") {
-    pages = groupPages(rows);
-  } else {
-    const shown = kind === "top" ? rows.slice(0, 30) : rows;
-    pages = chunk(shown, PER_PAGE).map((part) => part.map(line).join("\n"));
 
+  if (kind === "group") {
+    pages = paginateBlocks(groupBlocks(all)).map((blocks) =>
+      blocks.flatMap((b, i) => (i ? [divider(), text(b)] : [text(b)])));
+  } else {
+    const shown = kind === "top" ? Math.min(30, all.length) : all.length;
+    for (let start = 0; start < shown; start += PER_PAGE) {
+      pages.push(listPage(all, start, Math.min(PER_PAGE, shown - start)));
+    }
     // A tie that continues past #30: say so instead of silently cutting it.
-    if (kind === "top" && rows.length > 30 && rows[30].points === rows[29].points) {
-      const extra = rows.slice(30).filter((r) => r.points === rows[29].points).length;
-      note = `\n\n*+${extra} more tied at ${rows[29].points} pts. See /leaderboards-group*`;
+    if (kind === "top" && all.length > 30 && all[30].points === all[29].points) {
+      const extra = all.slice(30).filter((r) => r.points === all[29].points).length;
+      note = `*+${extra} more tied at ${all[29].points} pts. See /leaderboards-group*`;
     }
   }
-  if (pages.length === 0) pages = ["Nothing logged yet."];
+  if (pages.length === 0) pages = [[text("Nothing logged yet.")]];
 
   const p = Math.min(Math.max(page, 0), pages.length - 1);
   const isLast = p === pages.length - 1;
+  const footer = [
+    isLast ? note : "",
+    `-# Page ${p + 1}/${pages.length} · ${plural(all.length)} · 🟩 A  🟨 B  🟧 C  🟥 X  ⬛ not logged`,
+  ].filter(Boolean).join("\n");
 
   return {
-    embeds: [{
-      title: `🏆 Alliance Duel · ${TITLES[kind]}`,
-      description: `**${weekLabel(monday)}**\n\n${pages[p]}${isLast ? note : ""}`,
-      color: CARD_COLOR,
-      footer: { text: `Page ${p + 1}/${pages.length} · ${rows.length} players · 🟩A 🟨B 🟧C 🟥X ⬛ not logged` },
-    }],
-    components: pages.length > 1
-      ? [row(
-          pageButton("◀ Prev", `lb:${kind}:${week}:${p - 1}`, p === 0),
-          pageButton("Next ▶", `lb:${kind}:${week}:${p + 1}`, isLast),
-        )]
-      : [],
+    components: [container(CARD_COLOR, [
+      text(`## 🏆 Alliance Duel · ${TITLES[kind]}\n**${weekLabel(monday)}**`),
+      divider(2),
+      ...pages[p],
+      divider(2),
+      text(footer),
+      ...(pages.length > 1
+        ? [row(
+            pageButton("◀ Prev", `lb:${kind}:${week}:${p - 1}`, p === 0),
+            pageButton("Next ▶", `lb:${kind}:${week}:${p + 1}`, isLast),
+          )]
+        : []),
+    ])],
   };
 }
 
-/** The three slash commands. Option "week": "this" (default) or "last". */
+/** /leaderboards, -group, -all (this/last week) and -archive (any week). */
 export async function handleLeaderboard(interaction: any) {
-  const kind = KIND_BY_COMMAND[interaction.data.name];
-  const which = interaction.data.options?.find((o: any) => o.name === "week")?.value ?? "this";
-
+  const options = interaction.data.options ?? [];
+  const get = (name: string) => options.find((o: any) => o.name === name)?.value;
   const now = currentWeek().monday;
-  const monday = which === "last" ? shiftWeeks(now, -1) : now;
-  if (weekNumber(monday) < 1) return reply("No tracked data for that week.");
 
-  return replyCard(await buildLeaderboard(kind, weekId(monday), 0));
+  let kind: Kind;
+  let monday: number;
+
+  if (interaction.data.name === "leaderboards-archive") {
+    kind = (get("view") ?? "top") as Kind;
+    const id = String(get("week") ?? "");
+    monday = /^\d{4}-\d{2}-\d{2}$/.test(id) ? mondayOf(id) : NaN;
+    if (!(weekNumber(monday) >= 1 && monday <= now)) return reply("❓ Pick a week from the list.");
+  } else {
+    kind = KIND_BY_COMMAND[interaction.data.name];
+    monday = get("week") === "last" ? shiftWeeks(now, -1) : now;
+    if (weekNumber(monday) < 1) return reply("No tracked data for that week.");
+  }
+
+  return replyV2(await buildLeaderboard(kind, weekId(monday), 0));
 }
 
 /** ◀ / ▶ clicks: redraw the same card at another page. */
 export async function handleLeaderboardButton(interaction: any) {
   const [, kind, week, page] = String(interaction.data.custom_id).split(":");
-  return updateCard(await buildLeaderboard(kind as Kind, week, Number(page)));
+  return updateV2(await buildLeaderboard(kind as Kind, week, Number(page)));
+}
+
+/** Week suggestions for /leaderboards-archive. */
+export function handleLeaderboardAutocomplete(interaction: any) {
+  const focused = interaction.data.options?.find((o: any) => o.focused);
+  const choices = focused?.name === "week" ? weekChoices(String(focused.value ?? "")) : [];
+  return Response.json({
+    type: InteractionResponseType.APPLICATION_COMMAND_AUTOCOMPLETE_RESULT,
+    data: { choices },
+  });
 }
