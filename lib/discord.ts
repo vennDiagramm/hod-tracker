@@ -51,3 +51,27 @@ export function update(content: string) {
     data: { content, components: [] },
   });
 }
+
+/** A message body: text + optional button rows. */
+export type Msg = { content: string; components?: object[] };
+
+/** One row of up to 5 buttons. */
+export function row(...buttons: object[]) {
+  return { type: 1, components: buttons.slice(0, 5) };
+}
+
+/** Private reply with a full message body. */
+export function replyMsg(msg: Msg) {
+  return Response.json({
+    type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+    data: { content: msg.content, components: msg.components ?? [], flags: 64 },
+  });
+}
+
+/** Edit the message a button was on (buttons replaced by msg.components, or removed). */
+export function updateMsg(msg: Msg) {
+  return Response.json({
+    type: InteractionResponseType.UPDATE_MESSAGE,
+    data: { content: msg.content, components: msg.components ?? [] },
+  });
+}

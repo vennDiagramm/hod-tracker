@@ -44,6 +44,37 @@ const commands = [
       },
     ],
   },
+  
+    {
+    name: "ad",
+    description: "Alliance Duel scores",
+    options: [
+      {
+        type: 1,
+        name: "log",
+        description: "Log a member's AD result for one day",
+        options: [
+          { type: 3, name: "member", description: "Full IGN or nickname", required: true, autocomplete: true },
+          { type: 3, name: "day", description: "AD day (Kingdom Time)", required: true, autocomplete: true },
+          { type: 4, name: "score", description: "Raw score, e.g. 11763050", min_value: 0 },
+          {
+            type: 3, name: "grade", description: "Grade only (if no score)",
+            choices: [
+              { name: "A", value: "A" }, { name: "B", value: "B" },
+              { name: "C", value: "C" }, { name: "X", value: "X" },
+            ],
+          },
+          {
+            type: 4, name: "points", description: "Points only (if no score)",
+            choices: [
+              { name: "15", value: 15 }, { name: "10", value: 10 },
+              { name: "5", value: 5 }, { name: "0", value: 0 },
+            ],
+          },
+        ],
+      },
+    ],
+  },
 ];
 
 /*

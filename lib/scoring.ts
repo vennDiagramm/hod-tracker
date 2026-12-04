@@ -42,3 +42,9 @@ export function gradeOf(tier: number): { grade: Grade; points: number } {
   if (tier >= 3) return { grade: "C", points: 5 };
   return { grade: "X", points: 0 };
 }
+
+/** Lowest tier for each grade, used when only a grade/points is logged. */
+export const GRADE_MIN_TIER: Record<Grade, number> = { A: 9, B: 6, C: 3, X: 0 };
+
+/** Points → grade. */
+export const POINTS_GRADE: Record<number, Grade> = { 15: "A", 10: "B", 5: "C", 0: "X" };
