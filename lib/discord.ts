@@ -11,17 +11,16 @@ export function reply(content: string, ephemeral = true) {
   });
 }
 
-/** Leadership = has the leader role OR is on the developer list. */
+/** Leadership = has any leader role (one per server) OR is on the developer list. */
 export function isLeader(interaction: any): boolean {
+  const list = (v?: string) => (v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+
   const roles: string[] = interaction.member?.roles ?? [];
   const userId: string | undefined = interaction.member?.user?.id;
-  const devIds = (process.env.DISCORD_DEV_USER_IDS ?? "")
-    .split(",").map((s) => s.trim()).filter(Boolean);
+  const leaderRoles = list(process.env.DISCORD_LEADER_ROLE_IDS ?? process.env.DISCORD_LEADER_ROLE_ID);
+  const devIds = list(process.env.DISCORD_DEV_USER_IDS);
 
-  return (
-    roles.includes(process.env.DISCORD_LEADER_ROLE_ID ?? "") ||
-    (!!userId && devIds.includes(userId))
-  );
+  return roles.some((r) => leaderRoles.includes(r)) || (!!userId && devIds.includes(userId));
 }
 
 /** The name to record in "loggedBy" / "addedBy". */

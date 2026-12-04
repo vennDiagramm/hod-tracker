@@ -44,7 +44,7 @@ const commands = [
       },
     ],
   },
-  
+
     {
     name: "ad",
     description: "Alliance Duel scores",
@@ -83,22 +83,21 @@ const commands = [
  *   npx tsx --env-file=.env.local scripts/register.ts
  */
 async function main() {
-  const { DISCORD_APP_ID, DISCORD_GUILD_ID, DISCORD_BOT_TOKEN } = process.env;
+  const { DISCORD_APP_ID, DISCORD_BOT_TOKEN } = process.env;
+  // Comma-separated list of servers; falls back to the old single-server variable.
+  const guildIds = (process.env.DISCORD_GUILD_IDS ?? process.env.DISCORD_GUILD_ID ?? "")
+    .split(",").map((s) => s.trim()).filter(Boolean);
 
-  // Guild commands appear instantly in one server, which is perfect for testing.
-  const url = `https://discord.com/api/v10/applications/${DISCORD_APP_ID}/guilds/${DISCORD_GUILD_ID}/commands`;
-
-  // PUT replaces the full command list with this one.
-  const res = await fetch(url, {
-    method: "PUT",
-    headers: {
-      Authorization: `Bot ${DISCORD_BOT_TOKEN}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(commands),
-  });
-
-  console.log(res.status, JSON.stringify(await res.json(), null, 2));
+  for (const guildId of guildIds) {
+    const url = `https://discord.com/api/v10/applications/${DISCORD_APP_ID}/guilds/${guildId}/commands`;
+    const res = await fetch(url, {
+      method: "PUT",
+      headers: { Authorization: `Bot ${DISCORD_BOT_TOKEN}`, "Content-Type": "application/json" },
+      body: JSON.stringify(commands),
+    });
+    const data = await res.json();
+    console.log(guildId, res.status, res.ok ? `${data.length} commands` : JSON.stringify(data));
+  }
 }
 
 main();
