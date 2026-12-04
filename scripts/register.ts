@@ -9,15 +9,23 @@ const weekOption = {
   choices: [{ name: "This week", value: "this" }, { name: "Last week", value: "last" }],
 };
 
+const pointsOption = {
+  type: 3, name: "points", description: "What to rank by (default: total)",
+  choices: [
+    { name: "Total: AD + Cheese + Elixir", value: "total" },
+    { name: "AD only", value: "ad" },
+  ],
+};
+
 const leaderboardCommands = [
-  ["leaderboards", "AD top 30, 10 per page"],
-  ["leaderboards-group", "AD results grouped by points"],
-  ["leaderboards-all", "AD results for everyone, 10 per page"],
-].map(([name, description]) => ({ name, description, options: [weekOption] }));
+  ["leaderboards", "Weekly top 30, 10 per page"],
+  ["leaderboards-group", "Weekly results grouped by points"],
+  ["leaderboards-all", "Weekly results for everyone, 10 per page"],
+].map(([name, description]) => ({ name, description, options: [weekOption, pointsOption] }));
 
 const archiveCommand = {
   name: "leaderboards-archive",
-  description: "AD results for any past week",
+  description: "Weekly results for any past week",
   options: [
     { type: 3, name: "week", description: "Start typing a week number", required: true, autocomplete: true },
     {
@@ -28,6 +36,69 @@ const archiveCommand = {
         { name: "Everyone", value: "all" },
       ],
     },
+    pointsOption,
+  ],
+};
+
+// ---- Events: Cheese Trap + Elixir Scramble ----------------------------------------
+
+const eventWeekOption = {
+  type: 3, name: "week", description: "This week (default) or last week",
+  choices: [{ name: "This week", value: "this" }, { name: "Last week", value: "last" }],
+};
+const memberOption = { type: 3, name: "member", description: "Full IGN or nickname", required: true, autocomplete: true };
+const runOption = { type: 3, name: "run", description: "Which run (default: latest)", autocomplete: true };
+
+const cheeseCommand = {
+  name: "cheese",
+  description: "Cheese Trap participation",
+  options: [
+    { type: 1, name: "new", description: "Start the next Cheese Trap run", options: [eventWeekOption] },
+    {
+      type: 1, name: "log", description: "Log a member who joined a run",
+      options: [
+        memberOption,
+        { type: 5, name: "max", description: "Reached max rewards? (default: no)" }, // 5 = BOOLEAN
+        runOption, eventWeekOption,
+      ],
+    },
+    { type: 1, name: "unlog", description: "Remove a member from a run", options: [memberOption, runOption, eventWeekOption] },
+    { type: 1, name: "list", description: "Who joined a run", options: [runOption, eventWeekOption] },
+  ],
+};
+
+const elixirCommand = {
+  name: "elixir",
+  description: "Elixir Scramble (Fridays, KT)",
+  options: [
+    {
+      type: 1, name: "register", description: "Register a member as Main or Sub",
+      options: [
+        memberOption,
+        {
+          type: 3, name: "role", description: "Main/Starter or Sub", required: true,
+          choices: [{ name: "Main", value: "main" }, { name: "Sub", value: "sub" }],
+        },
+        eventWeekOption,
+      ],
+    },
+    {
+      type: 1, name: "result", description: "Record whether a registered member joined",
+      options: [
+        memberOption,
+        {
+          type: 3, name: "result", description: "What happened", required: true,
+          choices: [
+            { name: "Joined", value: "joined" },
+            { name: "No-show", value: "no-show" },
+            { name: "Excused (Main, no penalty)", value: "excused" },
+          ],
+        },
+        eventWeekOption,
+      ],
+    },
+    { type: 1, name: "unregister", description: "Remove a member's registration", options: [memberOption, eventWeekOption] },
+    { type: 1, name: "list", description: "Registered members and results", options: [eventWeekOption] },
   ],
 };
 
@@ -105,6 +176,8 @@ const commands = [
 
   ...leaderboardCommands,
   archiveCommand,
+  cheeseCommand,
+  elixirCommand,
 ];
 
 /*

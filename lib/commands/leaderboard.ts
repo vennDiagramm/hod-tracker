@@ -2,11 +2,12 @@
  * Leaderboard cards (Discord Components V2):
  *   /leaderboards (top 30) · /leaderboards-group · /leaderboards-all · /leaderboards-archive
  * Numbering is by position (1, 2, 3…); ties are listed alphabetically under one header.
- * Button id: lb:<kind>:<week>:<page>
+ * Ranking uses the weekly total (AD + Cheese + Elixir) unless points:"AD only" is picked.
+ * Button id: lb:<kind>:<mode>:<week>:<page>
  */
 import { InteractionResponseType } from "discord-interactions";
 import { reply, row, escapeMd, replyV2, updateV2, text, divider, container, type V2 } from "../discord";
-import { weekStandings, type Standing } from "../standings";
+import { weekStandings, type Standing, type Mode } from "../standings";
 import { gradeOf, GRADE_EMOJI } from "../scoring";
 import { DAYS, currentWeek, weekId, mondayOf, weekLabel, weekNumber, shiftWeeks } from "../time";
 import { weekChoices } from "../choices";
@@ -19,6 +20,7 @@ const KIND_BY_COMMAND: Record<string, Kind> = {
   "leaderboards-all": "all",
 };
 const TITLES: Record<Kind, string> = { top: "Top 30", group: "By points", all: "Everyone" };
+const HEADINGS: Record<Mode, string> = { total: "Weekly Ranking", ad: "Alliance Duel only" };
 const PER_PAGE = 10;
 const CARD_COLOR = 0x5865f2; // placeholder: swap for the alliance color
 
@@ -32,11 +34,19 @@ function squares(r: Standing): string {
   }).join("");
 }
 
+/** Event badges after the name: 🧀 per cheese run joined, 🧪 elixir joined, 🚫 elixir no-show. */
+function badges(r: Standing): string {
+  const cheese = "🧀".repeat(Object.keys(r.cheeseMarks).length);
+  const elixir = r.elixirState === "joined" ? "🧪" : r.elixirState === "no-show" ? "🚫" : "";
+  const all = [cheese, elixir].filter(Boolean).join(" ");
+  return all ? `  ${all}` : "";
+}
+
 /**
  * One page of a numbered list (top / all).
  * Players are grouped under a "90 pts · 17 players" header per tie, divided by lines.
  */
-function listPage(all: Standing[], start: number, count: number): object[] {
+function listPage(all: Standing[], start: number, count: number, mode: Mode): object[] {
   const rows = all.slice(start, start + count);
   const parts: object[] = [];
 
@@ -48,7 +58,7 @@ function listPage(all: Standing[], start: number, count: number): object[] {
     const groupSize = all.filter((r) => r.points === points).length;
     const continued = start + i > 0 && all[start + i - 1].points === points;
     const lines = rows.slice(i, end).map((r, k) =>
-      `\`${String(start + i + k + 1).padStart(2, " ")}.\` ${squares(r)}  ${escapeMd(r.member.name)}`);
+      `\`${String(start + i + k + 1).padStart(2, " ")}.\` ${squares(r)}  ${escapeMd(r.member.name)}${mode === "total" ? badges(r) : ""}`);
 
     if (parts.length) parts.push(divider());
     parts.push(text(`**${points} pts** · ${plural(groupSize)}${continued ? " · continued" : ""}\n${lines.join("\n")}`));
@@ -94,9 +104,9 @@ function pageButton(label: string, customId: string, disabled: boolean) {
 }
 
 /** Builds one page of a leaderboard card. */
-export async function buildLeaderboard(kind: Kind, week: string, page: number): Promise<V2> {
+export async function buildLeaderboard(kind: Kind, mode: Mode, week: string, page: number): Promise<V2> {
   const monday = mondayOf(week);
-  const all = await weekStandings(week, week === weekId(currentWeek().monday));
+  const all = await weekStandings(week, week === weekId(currentWeek().monday), mode);
 
   let pages: object[][] = [];
   let note = "";
@@ -107,7 +117,7 @@ export async function buildLeaderboard(kind: Kind, week: string, page: number): 
   } else {
     const shown = kind === "top" ? Math.min(30, all.length) : all.length;
     for (let start = 0; start < shown; start += PER_PAGE) {
-      pages.push(listPage(all, start, Math.min(PER_PAGE, shown - start)));
+      pages.push(listPage(all, start, Math.min(PER_PAGE, shown - start), mode));
     }
     // A tie that continues past #30: say so instead of silently cutting it.
     if (kind === "top" && all.length > 30 && all[30].points === all[29].points) {
@@ -121,20 +131,21 @@ export async function buildLeaderboard(kind: Kind, week: string, page: number): 
   const isLast = p === pages.length - 1;
   const footer = [
     isLast ? note : "",
-    `-# Page ${p + 1}/${pages.length} · ${plural(all.length)} · 🟩 A  🟨 B  🟧 C  🟥 X  ⬛ not logged`,
+    `-# Page ${p + 1}/${pages.length} · ${plural(all.length)} · 🟩 A  🟨 B  🟧 C  🟥 X  ⬛ not logged` +
+      (mode === "total" ? "  ·  🧀 cheese run  🧪 elixir  🚫 no-show" : ""),
   ].filter(Boolean).join("\n");
 
   return {
     components: [container(CARD_COLOR, [
-      text(`## 🏆 Alliance Duel · ${TITLES[kind]}\n**${weekLabel(monday)}**`),
+      text(`## 🏆 ${HEADINGS[mode]} · ${TITLES[kind]}\n**${weekLabel(monday)}**`),
       divider(2),
       ...pages[p],
       divider(2),
       text(footer),
       ...(pages.length > 1
         ? [row(
-            pageButton("◀ Prev", `lb:${kind}:${week}:${p - 1}`, p === 0),
-            pageButton("Next ▶", `lb:${kind}:${week}:${p + 1}`, isLast),
+            pageButton("◀ Prev", `lb:${kind}:${mode}:${week}:${p - 1}`, p === 0),
+            pageButton("Next ▶", `lb:${kind}:${mode}:${week}:${p + 1}`, isLast),
           )]
         : []),
     ])],
@@ -146,6 +157,7 @@ export async function handleLeaderboard(interaction: any) {
   const options = interaction.data.options ?? [];
   const get = (name: string) => options.find((o: any) => o.name === name)?.value;
   const now = currentWeek().monday;
+  const mode: Mode = get("points") === "ad" ? "ad" : "total";
 
   let kind: Kind;
   let monday: number;
@@ -161,13 +173,15 @@ export async function handleLeaderboard(interaction: any) {
     if (weekNumber(monday) < 1) return reply("No tracked data for that week.");
   }
 
-  return replyV2(await buildLeaderboard(kind, weekId(monday), 0));
+  return replyV2(await buildLeaderboard(kind, mode, weekId(monday), 0));
 }
 
 /** ◀ / ▶ clicks: redraw the same card at another page. */
 export async function handleLeaderboardButton(interaction: any) {
-  const [, kind, week, page] = String(interaction.data.custom_id).split(":");
-  return updateV2(await buildLeaderboard(kind as Kind, week, Number(page)));
+  const parts = String(interaction.data.custom_id).split(":");
+  // Cards made before events existed have no mode: lb:<kind>:<week>:<page>
+  const [, kind, mode, week, page] = parts.length === 5 ? parts : [parts[0], parts[1], "total", parts[2], parts[3]];
+  return updateV2(await buildLeaderboard(kind as Kind, mode as Mode, week, Number(page)));
 }
 
 /** Week suggestions for /leaderboards-archive. */

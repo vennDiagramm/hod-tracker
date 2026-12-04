@@ -75,7 +75,7 @@ export function updateMsg(msg: Msg) {
   });
 }
 /** Escapes Discord markdown so names like "I||usioN" or "Dr~FLASH~" show as typed. */
-export const escapeMd = (s: string) => s.replace(/[\*_~|`>]/g, "\$&");
+export const escapeMd = (s: string) => s.replace(/[\\*_~|`>]/g, "\\$&");
 
 /** A message made of embeds (cards) + optional buttons. */
 export type Card = { embeds: object[]; components?: object[] };

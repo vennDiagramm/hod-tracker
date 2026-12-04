@@ -4,6 +4,7 @@ import { tierOf, gradeOf, GRADE_EMOJI } from "@/lib/scoring";
 import { handleRoster, handleRosterAutocomplete, handleRosterButton } from "@/lib/commands/roster";
 import { handleAd, handleAdAutocomplete, handleAdButton } from "@/lib/commands/ad";
 import { handleLeaderboard, handleLeaderboardButton, handleLeaderboardAutocomplete } from "@/lib/commands/leaderboard";
+import { handleCheese, handleElixir, handleEventAutocomplete } from "@/lib/commands/events";
 
 // Run this function in Singapore, next to the Firestore database.
 export const preferredRegion = "sin1";
@@ -36,6 +37,7 @@ export async function POST(req: Request) {
     if (name === "roster") return handleRosterAutocomplete(interaction);
     if (name === "ad") return handleAdAutocomplete(interaction);
     if (name === "leaderboards-archive") return handleLeaderboardAutocomplete(interaction);
+    if (name === "cheese" || name === "elixir") return handleEventAutocomplete(interaction);
   }
 
   // 4. Slash commands.
@@ -44,6 +46,8 @@ export async function POST(req: Request) {
     if (name === "roster") return handleRoster(interaction);
     if (name === "ad") return handleAd(interaction);
     if (name?.startsWith("leaderboards")) return handleLeaderboard(interaction);
+    if (name === "cheese") return handleCheese(interaction);
+    if (name === "elixir") return handleElixir(interaction);
   }
 
   // 5. Button clicks: the custom_id prefix says which feature owns the button.

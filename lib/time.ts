@@ -65,5 +65,21 @@ export function parseDay(input: string): Day | null {
   // "wed", "wedn", "wednesday" all start the word "wednesday"; "wedding" doesn't.
   return DAYS.find((d) => DAY_NAMES[d].toLowerCase().startsWith(typed)) ?? null;
 }
+
 /** Move a week's Monday by n weeks (n = -1 → last week). */
 export const shiftWeeks = (monday: number, n: number) => monday + n * 7 * DAY_MS;
+
+/** Has this day of the given week fully ended in KT? Past weeks: always; future weeks: never. */
+export function isDayOver(week: string, day: Day, now: Week = currentWeek()): boolean {
+  const monday = mondayOf(week);
+  if (monday < now.monday) return true;
+  if (monday > now.monday) return false;
+  return dayStatus(day, now) === "ended";
+}
+
+/** Today's date in KT, as "2026-12-04". */
+export const ktToday = (nowMs = Date.now()) =>
+  new Date(nowMs + KT_OFFSET_MS).toISOString().slice(0, 10);
+
+/** "2026-12-04" → "Dec 4" */
+export const shortDate = (iso: string) => fmt(Date.parse(`${iso}T00:00:00Z`));

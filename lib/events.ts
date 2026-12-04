@@ -1,0 +1,104 @@
+/**
+ * Cheese Trap runs and Elixir Scramble registrations.
+ * Stored on the week doc next to the AD summary grid, so a leaderboard is still one read:
+ *
+ *   cheeseRuns:     3                                  how many runs this week
+ *   cheeseRunDates: { "1": "2026-12-01", ... }         KT date each run was started
+ *   cheese:         { <memberId>: { "1": { max } } }   present = joined that run
+ *   elixir:         { <memberId>: { role, joined, excused } }
+ */
+import { FieldPath, FieldValue } from "firebase-admin/firestore";
+import { db } from "./firebase";
+import { weekDoc, type WeekCells } from "./entries";
+import { ktToday } from "./time";
+import type { CheeseMarks, ElixirReg, ElixirRole } from "./points";
+
+export type WeekData = {
+  cells: WeekCells;
+  cheeseRuns: number;
+  cheeseRunDates: Record<string, string>;
+  cheese: Record<string, CheeseMarks>;
+  elixir: Record<string, ElixirReg>;
+};
+
+/** Everything about a week in one read. */
+export async function getWeekData(week: string): Promise<WeekData> {
+  const d = (await weekDoc(week).get()).data() ?? {};
+
+  // Fill in defaults so older/partial records read safely.
+  const elixir: Record<string, ElixirReg> = {};
+  for (const [id, v] of Object.entries((d.elixir ?? {}) as Record<string, Partial<ElixirReg>>)) {
+    elixir[id] = { role: v.role === "sub" ? "sub" : "main", joined: !!v.joined, excused: !!v.excused };
+  }
+
+  return {
+    cells: d.cells ?? {},
+    cheeseRuns: d.cheeseRuns ?? 0,
+    cheeseRunDates: d.cheeseRunDates ?? {},
+    cheese: d.cheese ?? {},
+    elixir,
+  };
+}
+
+// ---- Cheese Trap ------------------------------------------------------------
+
+/**
+ * Starts the next run of the week (Cheese 1, 2, 3…) and returns its number.
+ * A transaction, so two leaders starting a run at once still get different numbers.
+ */
+export async function startCheeseRun(week: string, startedBy: string): Promise<number> {
+  return db.runTransaction(async (tx) => {
+    const ref = weekDoc(week);
+    const snap = await tx.get(ref);
+    const run = ((snap.data()?.cheeseRuns as number | undefined) ?? 0) + 1;
+    tx.set(ref, {
+      cheeseRuns: run,
+      cheeseRunDates: { [run]: ktToday() },
+      cheeseRunBy: { [run]: startedBy },
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+    return run;
+  });
+}
+
+/** Marks a member as joined in a run (overwrites the max-rewards flag if already marked). */
+export async function markCheese(week: string, memberId: string, run: number, max: boolean) {
+  await weekDoc(week).set({
+    cheese: { [memberId]: { [run]: { max } } },
+    updatedAt: FieldValue.serverTimestamp(),
+  }, { merge: true });
+}
+
+/** Removes a member from a run. */
+export async function unmarkCheese(week: string, memberId: string, run: number) {
+  await weekDoc(week).update(
+    new FieldPath("cheese", memberId, String(run)), FieldValue.delete(),
+    "updatedAt", FieldValue.serverTimestamp(),
+  );
+}
+
+// ---- Elixir Scramble ------------------------------------------------------------
+
+/** Registers (or changes the role of) a member. Their result, if any, is kept. */
+export async function registerElixir(week: string, memberId: string, role: ElixirRole) {
+  await weekDoc(week).set({
+    elixir: { [memberId]: { role } },
+    updatedAt: FieldValue.serverTimestamp(),
+  }, { merge: true });
+}
+
+/** Records what happened for a registered member. */
+export async function setElixirResult(week: string, memberId: string, result: "joined" | "no-show" | "excused") {
+  await weekDoc(week).set({
+    elixir: { [memberId]: { joined: result === "joined", excused: result === "excused" } },
+    updatedAt: FieldValue.serverTimestamp(),
+  }, { merge: true });
+}
+
+/** Removes a member's registration for the week. */
+export async function unregisterElixir(week: string, memberId: string) {
+  await weekDoc(week).update(
+    new FieldPath("elixir", memberId), FieldValue.delete(),
+    "updatedAt", FieldValue.serverTimestamp(),
+  );
+}
