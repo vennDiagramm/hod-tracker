@@ -3,7 +3,7 @@
  */
 import { listMembers } from "./roster";
 import { rankCandidates } from "./match";
-import { DAYS, currentWeek, dayLabel, dayStatus } from "./time";
+import { DAYS, DAY_NAMES, currentWeek, dayLabel, dayDate, dayStatus } from "./time";
 
 export type Choice = { name: string; value: string };
 
@@ -20,19 +20,28 @@ export async function memberChoices(typed: string): Promise<Choice[]> {
 }
 
 /**
- * Day suggestions in KT: the day that just ended first, then the day in progress,
- * then older days. Days that haven't started are not offered.
+ * Day suggestions in KT, filtered by what was typed.
+ * Order: the day that just ended, the day in progress, then older days.
+ * Days that haven't started are never offered.
+ * Matches the day name ("mon", "monday") or the date ("nov 30", "30").
  */
-export function dayChoices(): Choice[] {
+export function dayChoices(typed = ""): Choice[] {
   const week = currentWeek();
+  const query = typed.trim().toLowerCase();
+
   const ended = DAYS.filter((d) => dayStatus(d, week) === "ended").reverse(); // most recent first
   const today = DAYS.filter((d) => dayStatus(d, week) === "today");
   const ordered = [...ended.slice(0, 1), ...today, ...ended.slice(1)];
 
-  return ordered.map((d) => {
-    const tag =
-      dayStatus(d, week) === "today" ? " · in progress" :
-      d === ended[0] ? " · just ended" : "";
-    return { name: `${dayLabel(week.monday, d)}${tag}`, value: d };
-  });
+  return ordered
+    .filter((d) =>
+      !query ||
+      DAY_NAMES[d].toLowerCase().startsWith(query) ||
+      dayDate(week.monday, d).toLowerCase().includes(query))
+    .map((d) => {
+      const tag =
+        dayStatus(d, week) === "today" ? " · in progress" :
+        d === ended[0] ? " · just ended" : "";
+      return { name: `${dayLabel(week.monday, d)}${tag}`, value: d };
+    });
 }

@@ -162,7 +162,7 @@ export async function handleAdAutocomplete(interaction: any) {
   let choices: Choice[] = [];
   if (focused && isLeader(interaction)) {
     if (focused.name === "member") choices = await memberChoices(String(focused.value ?? ""));
-    if (focused.name === "day") choices = dayChoices();
+    if (focused.name === "day") choices = dayChoices(String(focused.value ?? ""));
   }
 
   return Response.json({

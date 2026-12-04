@@ -42,9 +42,13 @@ const fmt = (ms: number) =>
 export const weekLabel = (monday: number) =>
   `Week ${weekNumber(monday)} · ${fmt(monday)} – ${fmt(monday + 5 * DAY_MS)}`;
 
-/** "Wednesday · Dec 2 KT" */
+/** "Nov 30" */
+export const dayDate = (monday: number, day: Day) =>
+  fmt(monday + DAYS.indexOf(day) * DAY_MS);
+
+/** "Monday · KT Nov 30" */
 export const dayLabel = (monday: number, day: Day) =>
-  `${DAY_NAMES[day]} · ${fmt(monday + DAYS.indexOf(day) * DAY_MS)} KT`;
+  `${DAY_NAMES[day]} · KT ${dayDate(monday, day)}`;
 
 /** Has this day ended, is it in progress, or hasn't it started? */
 export function dayStatus(day: Day, week: Week = currentWeek()): "ended" | "today" | "future" {
