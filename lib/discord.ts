@@ -74,3 +74,24 @@ export function updateMsg(msg: Msg) {
     data: { content: msg.content, components: msg.components ?? [] },
   });
 }
+/** Escapes Discord markdown so names like "I||usioN" or "Dr~FLASH~" show as typed. */
+export const escapeMd = (s: string) => s.replace(/[\*_~|`>]/g, "\$&");
+
+/** A message made of embeds (cards) + optional buttons. */
+export type Card = { embeds: object[]; components?: object[] };
+
+/** Sends a card. Public by default; ephemeral = only the user sees it. */
+export function replyCard(card: Card, ephemeral = false) {
+  return Response.json({
+    type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+    data: { embeds: card.embeds, components: card.components ?? [], flags: ephemeral ? 64 : 0 },
+  });
+}
+
+/** Redraws the card a button was on. */
+export function updateCard(card: Card) {
+  return Response.json({
+    type: InteractionResponseType.UPDATE_MESSAGE,
+    data: { embeds: card.embeds, components: card.components ?? [] },
+  });
+}

@@ -4,6 +4,17 @@
  *   npx tsx --env-file=.env.local scripts/register.ts
  */
 
+const weekOption = {
+  type: 3, name: "week", description: "Which AD week (default: this week)",
+  choices: [{ name: "This week", value: "this" }, { name: "Last week", value: "last" }],
+};
+
+const leaderboardCommands = [
+  ["leaderboards", "AD top 30, 10 per page"],
+  ["leaderboards-group", "AD results grouped by points"],
+  ["leaderboards-all", "AD results for everyone, 10 per page"],
+].map(([name, description]) => ({ name, description, options: [weekOption] }));
+
 const commands = [
   {
     name: "grade",
@@ -75,6 +86,8 @@ const commands = [
       },
     ],
   },
+
+  ...leaderboardCommands,
 ];
 
 /*

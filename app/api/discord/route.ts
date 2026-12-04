@@ -3,6 +3,7 @@ import { verifyKey, InteractionType, InteractionResponseType } from "discord-int
 import { tierOf, gradeOf, GRADE_EMOJI } from "@/lib/scoring";
 import { handleRoster, handleRosterAutocomplete, handleRosterButton } from "@/lib/commands/roster";
 import { handleAd, handleAdAutocomplete, handleAdButton } from "@/lib/commands/ad";
+import { handleLeaderboard, handleLeaderboardButton } from "@/lib/commands/leaderboard";
 
 // Run this function in Singapore, next to the Firestore database.
 export const preferredRegion = "sin1";
@@ -41,12 +42,14 @@ export async function POST(req: Request) {
     if (name === "grade") return handleGrade(interaction);
     if (name === "roster") return handleRoster(interaction);
     if (name === "ad") return handleAd(interaction);
+    if (name?.startsWith("leaderboards")) return handleLeaderboard(interaction);
   }
 
   // 5. Button clicks: the custom_id prefix says which feature owns the button.
   if (type === InteractionType.MESSAGE_COMPONENT) {
     if (customId.startsWith("roster:")) return handleRosterButton(interaction);
     if (customId.startsWith("ad:")) return handleAdButton(interaction);
+    if (customId.startsWith("lb:")) return handleLeaderboardButton(interaction);
   }
 
   // 6. Anything else.

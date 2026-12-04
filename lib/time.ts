@@ -65,3 +65,5 @@ export function parseDay(input: string): Day | null {
   // "wed", "wedn", "wednesday" all start the word "wednesday"; "wedding" doesn't.
   return DAYS.find((d) => DAY_NAMES[d].toLowerCase().startsWith(typed)) ?? null;
 }
+/** Move a week's Monday by n weeks (n = -1 → last week). */
+export const shiftWeeks = (monday: number, n: number) => monday + n * 7 * DAY_MS;
