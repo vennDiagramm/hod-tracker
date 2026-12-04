@@ -32,6 +32,16 @@ const commands = [
         ],
       },
       { type: 1, name: "list", description: "Show active members" },
+
+            {
+        type: 1,
+        name: "nickname",
+        description: "Give a member a nickname for quick lookup",
+        options: [
+          { type: 3, name: "member", description: "Start typing a name", required: true, autocomplete: true },
+          { type: 3, name: "nickname", description: "e.g. Smoldy", required: true },
+        ],
+      },
     ],
   },
 ];
