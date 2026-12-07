@@ -100,6 +100,12 @@ const commands = [
           { type: 3, name: "nickname", description: "e.g. Smoldy", required: true },
         ],
       },
+      {
+        type: 1, name: "ad-images", description: "Upload the daily AD pictures, named AD-Monday … AD-Saturday",
+        options: [1, 2, 3, 4, 5, 6].map((n) => ({
+          type: 11, name: `picture${n}`, description: n === 1 ? "e.g. AD-Monday.png" : "Another day's picture", required: n === 1, // 11 = ATTACHMENT
+        })),
+      },
     ],
   },
   {

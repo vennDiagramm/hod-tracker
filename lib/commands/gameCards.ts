@@ -2,7 +2,8 @@
  * Game calendar cards (data in lib/games.ts):
  *   /sb        Survival Battle schedule for one day, ◀ ▶ to move between days (private)
  *   /ad-guide  every AD day with its matching SB slots and any-time tasks (private)
- *   /ad-daily  (leadership) posts the day's AD card in this channel at each reset, Mon–Sat
+ *   /ad-daily  (leadership) posts the day's AD infographic + SB best match here at each reset, Mon–Sat
+ *   /dev ad-images  (developer) uploads the 6 infographics once; they're reused every week
  * Times show in KT and in each viewer's own time zone (Discord <t:…> stamps).
  * Button ids: sb:<YYYY-MM-DD> (flip the card) · sb:open:<YYYY-MM-DD> (open a new private card)
  */
@@ -11,6 +12,9 @@ import { db } from "../firebase";
 import { reply, isLeader, whoIs, row, text, divider, container, replyV2, updateV2, type V2 } from "../discord";
 import { DAYS, DAY_NAMES, shortDate } from "../time";
 import { AD_DAYS, SB_THEMES, ktDate, weekdayOf, adDayOf, sbSlots, hoursFor, hh, type SbTheme } from "../games";
+import { adImageInfo, dayFromFilename, saveAdImage } from "../adImages";
+import { siteUrl } from "../scan/token";
+import { after } from "next/server";
 
 const CARD_COLOR = 0x5865f2;
 const WEEKDAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -105,39 +109,73 @@ export const handleAdGuide = () => replyV2(adGuideCard(), true);
 
 // ---- Daily AD post -----------------------------------------------------------------
 
-/** The card posted at reset for one AD day (a KT date, Mon–Sat). */
-export function adDailyCard(date: string): V2 | null {
+/**
+ * The post at reset for one AD day (a KT date, Mon–Sat): the alliance's infographic
+ * for that day (if uploaded with /dev ad-images), then the Survival Battle best match.
+ */
+export async function adDailyCard(date: string): Promise<V2 | null> {
   const day = adDayOf(date);
   if (!day) return null;
   const info = AD_DAYS[day];
+  const picture = await adImageInfo(day);
 
   const slots = sbSlots(date);
-  const windows = slots
-    .filter((s) => info.sbMatch.includes(s.theme))
-    .map((s) => `\`${hh(s.hour)} KT\` <t:${s.start}:t> · ${theme(s.theme)}`);
-  const extra = info.sbExtra
-    ? slots.filter((s) => info.sbExtra!.themes.includes(s.theme))
-      .map((s) => `\`${hh(s.hour)} KT\` <t:${s.start}:t> · ${theme(s.theme)}`)
-    : [];
+  const line = (s: (typeof slots)[number]) => `\`${hh(s.hour)} KT\` <t:${s.start}:t> · ${theme(s.theme)}`;
+  const windows = slots.filter((s) => info.sbMatch.includes(s.theme)).map(line);
+  const extra = info.sbExtra ? slots.filter((s) => info.sbExtra!.themes.includes(s.theme)).map(line) : [];
 
-  const parts: string[] = [
-    `## ${info.emoji} Alliance Duel · Day ${info.number}: ${info.name}\n**${DAY_NAMES[day]} · KT ${shortDate(date)}**`,
-  ];
-  parts.push(windows.length
-    ? `**Survival Battle windows that also count**\n${windows.join("\n")}` +
-      (extra.length ? `\n-# Extra, ${info.sbExtra!.note}:\n${extra.join("\n")}` : "")
-    : `**Survival Battle**\n${info.note ?? "No Survival Battle match today."}`);
-  if (windows.length && info.note) parts.push(info.note);
-  parts.push(`**Counts any time today**\n${info.anyTime.map((t) => `• ${t}`).join("\n")}`);
-  if (info.tips.length) parts.push(`**Tips**\n${info.tips.map((t) => `• ${t}`).join("\n")}`);
+  const match = windows.length
+    ? `**Survival Battle best match**\n${windows.join("\n")}` +
+      (extra.length ? `\n-# Extra, ${info.sbExtra!.note}:\n${extra.join("\n")}` : "") +
+      (info.note ? `\n-# ${info.note}` : "")
+    : `**Survival Battle**\n${info.note ?? "No Survival Battle match today."}`;
 
   return {
-    components: [container(CARD_COLOR, [
-      ...parts.flatMap((p, i) => (i ? [divider(), text(p)] : [text(p)])),
-      text("-# First time is Kingdom Time, second is your own time"),
-      row({ type: 2, style: 2, label: "Full Survival Battle schedule", custom_id: `sb:open:${date}` }),
-    ])],
+    components: [
+      ...(picture
+        ? [{ type: 12, items: [{ media: { url: `${siteUrl()}/api/ad-image/${day}?v=${picture.version}` }, description: `Alliance Duel Day ${info.number}: ${info.name}` }] }]
+        : []),
+      container(CARD_COLOR, [
+        text(`### ${info.emoji} Alliance Duel · Day ${info.number}: ${info.name}\n-# ${DAY_NAMES[day]} · KT ${shortDate(date)}`),
+        divider(),
+        text(match),
+        text("-# First time is Kingdom Time, second is your own time"),
+      ]),
+    ],
   };
+}
+
+/** /dev ad-images: save up to 6 infographics; the file name says the day ("AD-Monday.png"). */
+export function handleAdImagesUpload(interaction: any) {
+  const attachments: any[] = Object.values(interaction.data?.resolved?.attachments ?? {});
+  if (!attachments.length) return reply("Attach the pictures, named AD-Monday … AD-Saturday.");
+
+  // Downloading and saving can take longer than Discord's 3 seconds: answer "thinking…" now.
+  after(async () => {
+    const lines: string[] = [];
+    for (const a of attachments) {
+      const day = dayFromFilename(String(a.filename ?? ""));
+      if (!day) { lines.push(`❓ ${a.filename}: no day in the name. Rename it like AD-Monday.`); continue; }
+      try {
+        const res = await fetch(a.url);
+        if (!res.ok) throw new Error(`couldn't download it (${res.status})`);
+        const bytes = Buffer.from(await res.arrayBuffer());
+        await saveAdImage(day, a.filename, a.content_type ?? res.headers.get("content-type") ?? "", bytes);
+        lines.push(`✅ ${DAY_NAMES[day]}: ${a.filename} (${Math.round(bytes.length / 1024)} KB)`);
+      } catch (err) {
+        lines.push(`⚠️ ${a.filename}: ${(err as Error).message}`);
+      }
+    }
+    const missing = (await Promise.all(DAYS.map(async (d) => ((await adImageInfo(d)) ? null : DAY_NAMES[d])))).filter(Boolean);
+    lines.push(missing.length ? `-# Still without a picture: ${missing.join(", ")}` : "-# All 6 days have a picture.");
+    await fetch(`https://discord.com/api/v10/webhooks/${interaction.application_id}/${interaction.token}/messages/@original`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content: `🖼️ **AD pictures**\n${lines.join("\n")}` }),
+    });
+  });
+
+  return Response.json({ type: 5, data: { flags: 64 } }); // 5 = "thinking…", private
 }
 
 const dailyChannels = () => db.collection("dailyPosts");
@@ -157,8 +195,8 @@ export async function handleAdDaily(interaction: any) {
   }
 
   await dailyChannels().doc(guildId).set({ channelId, by: whoIs(interaction), createdAt: FieldValue.serverTimestamp() });
-  const preview = adDailyCard(ktDate());
-  const msg = "✅ Every reset (00:00 KT, Mon–Sat) the day's Alliance Duel card will be posted in this channel. " +
+  const preview = await adDailyCard(ktDate());
+  const msg = "✅ Every reset (00:00 KT, Mon–Sat) the day's Alliance Duel picture and Survival Battle best match will be posted in this channel. " +
     "It can arrive up to ~15 minutes after reset. One channel per server: running this elsewhere moves it.";
   return preview
     ? replyV2({ components: [text(`${msg}\n-# Preview of today's post:`), ...preview.components] }, true)
@@ -169,7 +207,7 @@ export async function handleAdDaily(interaction: any) {
 export async function postAdDaily(nowMs = Date.now()): Promise<{ posted: number; skipped: number }> {
   const token = process.env.DISCORD_BOT_TOKEN;
   const date = ktDate(0, nowMs);
-  const card = adDailyCard(date);
+  const card = await adDailyCard(date);
   if (!token || !card) return { posted: 0, skipped: 0 };
 
   let posted = 0;

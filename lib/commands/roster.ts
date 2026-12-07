@@ -10,6 +10,7 @@ import { reply, isLeader, isDev, whoIs, button, replyWithButtons, update, replyM
 import { makeToken, siteUrl, LINK_MINUTES } from "../scan/token";
 import { addMember, listMembers, resolveMember, addNickname, findMember } from "../roster";
 import { rankCandidates } from "../match";
+import { handleAdImagesUpload } from "./gameCards";
 
 /** /roster-manage: a private link to the roster page (add, remove, restore, nicknames). */
 export function handleRosterManage(interaction: any) {
@@ -33,9 +34,10 @@ export function handleRosterManage(interaction: any) {
   });
 }
 
-/** /dev add | nickname: the typing versions of roster changes, for the developer only. */
+/** /dev add | nickname | ad-images: developer-only tools. */
 export async function handleDev(interaction: any) {
   if (!isDev(interaction)) return reply("🔒 Developer only.");
+  if (interaction.data.options?.[0]?.name === "ad-images") return handleAdImagesUpload(interaction);
   return handleRoster(interaction);
 }
 
