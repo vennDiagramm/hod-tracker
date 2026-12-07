@@ -1,24 +1,24 @@
 /**
  * Event commands (leadership only, private replies):
- *   /cheese new | log | unlog | list
- *   /elixir register | result | unregister | list
+ *   /cheese log | unlog | list      (backup: runs normally come from /scan)
+ *   /elixir register | results     (pop-up forms, see elixirForm.ts) | list
  * Point values live in lib/points.ts. Every subcommand takes an optional
  * week: "this" (default) or "last", for Monday corrections.
  */
 import { InteractionResponseType } from "discord-interactions";
-import { reply, isLeader, whoIs, escapeMd } from "../discord";
+import { reply, isLeader, escapeMd } from "../discord";
 import { resolveMember, listMembers, type Member } from "../roster";
 import { rankCandidates } from "../match";
 import {
   currentWeek, weekId, mondayOf, weekLabel, weekNumber, shiftWeeks,
-  dayStatus, isDayOver, shortDate,
+  isDayOver, shortDate,
 } from "../time";
 import {
-  getWeekData, startCheeseRun, markCheese, unmarkCheese,
-  registerElixir, setElixirResult, unregisterElixir, type WeekData,
+  getWeekData, markCheese, unmarkCheese, type WeekData,
 } from "../events";
 import { POINTS, elixirState, elixirPoints, type ElixirRole, type ElixirState } from "../points";
 import { memberChoices, type Choice } from "../choices";
+import { openElixirForm } from "./elixirForm";
 
 // ---- Shared helpers ------------------------------------------------------------
 
@@ -72,13 +72,8 @@ export async function handleCheese(interaction: any) {
   if (!week) return reply("No tracked data for that week.");
   const head = `🧀 ${weekTag(week)}`;
 
-  if (name === "new") {
-    const run = await startCheeseRun(week, whoIs(interaction));
-    return reply(`${head}\n✅ Started **Cheese ${run}**. Log participants with /cheese log (it uses the latest run unless you pick another).`);
-  }
-
   const data = await getWeekData(week);
-  if (!data.cheeseRuns) return reply(`${head}\nNo Cheese Trap runs this week yet. Start one with /cheese new.`);
+  if (!data.cheeseRuns) return reply(`${head}\nNo Cheese Trap runs this week yet. Runs are started from the /scan upload page.`);
 
   const run = parseRun(opt("run"), data.cheeseRuns);
   if (!run) return reply(`❓ Pick a run from the list (Cheese 1 to ${data.cheeseRuns}).`);
@@ -142,6 +137,8 @@ export async function handleElixir(interaction: any) {
   if (!isLeader(interaction)) return reply("🔒 Only leadership can record Elixir Scramble.");
 
   const { name, opt } = subcommand(interaction);
+  if (name === "register" || name === "results") return openElixirForm(interaction, name);
+
   const week = pickWeek(opt("week"));
   if (!week) return reply("No tracked data for that week.");
   const head = `🧪 ${weekTag(week)}`;
@@ -167,44 +164,6 @@ export async function handleElixir(interaction: any) {
       `${head}\n${section("main")}\n\n${section("sub")}\n` +
       `-# 🧪 joined (+${POINTS.elixirJoined}) · 🚫 no-show (${POINTS.elixirNoShow}) · 🙏 excused · ⏳ waiting for Friday KT to end`,
     );
-  }
-
-  const member = await memberOrError(opt("member"));
-  if (typeof member === "string") return reply(member);
-  const reg = data.elixir[member.id];
-
-  if (name === "register") {
-    const role = opt("role") as ElixirRole;
-    await registerElixir(week, member.id, role);
-    const change = reg && reg.role !== role ? ` (was ${roleName(reg.role)})` : "";
-    return reply(`${head}\n✅ ${bold(member)} registered as **${roleName(role)}**${change}.`);
-  }
-
-  if (name === "unregister") {
-    if (!reg) return reply(`ℹ️ ${bold(member)} isn't registered this week.`);
-    await unregisterElixir(week, member.id);
-    return reply(`${head}\n🗑️ ${bold(member)} is no longer registered.`);
-  }
-
-  if (name === "result") {
-    if (!reg) return reply(`❓ ${bold(member)} isn't registered. Use /elixir register first.`);
-
-    const isCurrent = week === weekId(currentWeek().monday);
-    if (isCurrent && dayStatus("fri") === "future") {
-      return reply("⏳ Elixir Scramble is on Friday (KT). Results can be recorded from Friday.");
-    }
-
-    const result = opt("result") as "joined" | "no-show" | "excused";
-    if (result === "excused" && reg.role === "sub") {
-      return reply(`ℹ️ ${bold(member)} is a Sub. Subs aren't penalized, so there's nothing to excuse.`);
-    }
-
-    await setElixirResult(week, member.id, result);
-    const state = elixirState(
-      { ...reg, joined: result === "joined", excused: result === "excused" },
-      true, // a recorded result is final, even before Friday ends
-    );
-    return reply(`${head}\n✅ ${bold(member)} (${roleName(reg.role)}): ${STATE_ICON[state]} **${state}** → **${elixirPoints(state)} pts**`);
   }
 
   return reply("Unknown /elixir command.");

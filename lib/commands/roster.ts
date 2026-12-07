@@ -1,12 +1,43 @@
 /**
- * /roster add | list | nickname | manage  (+ autocomplete for member names)
+ * Roster commands:
+ *   /roster-manage (leadership)  private link to the roster page (lib: app/roster)
+ *   /members (leadership)        compact A–Z card (rosterList.ts)
+ *   /dev add | nickname (developer only)  roster changes by typing
+ * (+ autocomplete for member names, and the buttons of /dev add)
  */
 import { InteractionResponseType } from "discord-interactions";
-import { reply, isLeader, whoIs, button, replyWithButtons, update, replyMsg, row } from "../discord";
+import { reply, isLeader, isDev, whoIs, button, replyWithButtons, update, replyMsg, row } from "../discord";
 import { makeToken, siteUrl, LINK_MINUTES } from "../scan/token";
 import { addMember, listMembers, resolveMember, addNickname, findMember } from "../roster";
 import { rankCandidates } from "../match";
-import { handleRosterList } from "./rosterList";
+
+/** /roster-manage: a private link to the roster page (add, remove, restore, nicknames). */
+export function handleRosterManage(interaction: any) {
+  if (!isLeader(interaction)) return reply("🔒 Only leadership can manage the roster.");
+
+  // A private link to the roster page: add, remove and restore members.
+  const uid: string = interaction.member?.user?.id ?? interaction.user?.id ?? "";
+  let url: string;
+  try {
+    url = `${siteUrl()}/roster?t=${makeToken(uid, whoIs(interaction), "roster")}`;
+  } catch (err) {
+    console.error("roster link", err);
+    return reply("⚠️ The roster page isn't set up yet (SCAN_SECRET or APP_URL is missing).");
+  }
+  return replyMsg({
+    content:
+      `👥 **Manage the roster**\n` +
+      `Add new joiners, remove people who left, bring someone back, or edit nicknames.\n` +
+      `-# This link is only for you and stops working in ${LINK_MINUTES} minutes. Don't share it.`,
+    components: [row({ type: 2, style: 5, label: "Open roster page", url })], // style 5 = link button
+  });
+}
+
+/** /dev add | nickname: the typing versions of roster changes, for the developer only. */
+export async function handleDev(interaction: any) {
+  if (!isDev(interaction)) return reply("🔒 Developer only.");
+  return handleRoster(interaction);
+}
 
 export async function handleRoster(interaction: any) {
   if (!isLeader(interaction)) {
@@ -17,24 +48,6 @@ export async function handleRoster(interaction: any) {
   const opt = (name: string) => sub.options?.find((o: any) => o.name === name)?.value;
 
   switch (sub.name) {
-    case "manage": {
-      // A private link to the roster page: add, remove and restore members.
-      const uid: string = interaction.member?.user?.id ?? interaction.user?.id ?? "";
-      let url: string;
-      try {
-        url = `${siteUrl()}/roster?t=${makeToken(uid, whoIs(interaction), "roster")}`;
-      } catch (err) {
-        console.error("roster link", err);
-        return reply("⚠️ The roster page isn't set up yet (SCAN_SECRET or APP_URL is missing).");
-      }
-      return replyMsg({
-        content:
-          `👥 **Manage the roster**\n` +
-          `Add new joiners, remove people who left, or bring someone back.\n` +
-          `-# This link is only for you and stops working in ${LINK_MINUTES} minutes. Don't share it.`,
-        components: [row({ type: 2, style: 5, label: "Open roster page", url })], // style 5 = link button
-      });
-    }
     case "add": {
       const name = String(opt("name")).trim();
 
@@ -66,8 +79,6 @@ export async function handleRoster(interaction: any) {
       return reply(`✅ Added **${name}** to the roster.`);
     }
 
-    case "list":
-      return handleRosterList();
 
     case "nickname": {
       const member = await resolveMember(String(opt("member")));

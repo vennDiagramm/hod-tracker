@@ -95,6 +95,12 @@ export async function addNickname(memberId: string, nickname: string) {
 }
 
 /** Archive (false) or restore (true) a member. History is always kept. */
+/** Removes one nickname (as stored, e.g. "smoldy") from a member. */
+export async function removeNickname(memberId: string, nickname: string) {
+  await members.doc(memberId).update({ nicknames: FieldValue.arrayRemove(normalize(nickname)) });
+  invalidateCache();
+}
+
 export async function setActive(memberId: string, active: boolean) {
   await members.doc(memberId).update({ active });
   invalidateCache();

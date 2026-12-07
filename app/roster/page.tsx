@@ -1,5 +1,5 @@
 /**
- * /roster?t=<token>: add, remove and restore members. The token comes from /roster manage in Discord.
+ * /roster?t=<token>: add, remove and restore members. The token comes from /roster-manage in Discord.
  */
 import { Suspense } from "react";
 import type { Metadata } from "next";

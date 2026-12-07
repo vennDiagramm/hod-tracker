@@ -1,7 +1,9 @@
 // libs for Discord interactions
 import { verifyKey, InteractionType, InteractionResponseType } from "discord-interactions";
-import { tierOf, gradeOf, GRADE_EMOJI } from "@/lib/scoring";
-import { handleRoster, handleRosterAutocomplete, handleRosterButton } from "@/lib/commands/roster";
+import { handleRosterManage, handleDev, handleRosterAutocomplete, handleRosterButton } from "@/lib/commands/roster";
+import { handleRosterList } from "@/lib/commands/rosterList";
+import { handleGrade } from "@/lib/commands/grade";
+import { handleElixirForm } from "@/lib/commands/elixirForm";
 import { handleAd, handleAdAutocomplete, handleAdButton } from "@/lib/commands/ad";
 import { handleLeaderboard, handleLeaderboardImage, handleLeaderboardLive, handleBoardButton, handleLeaderboardButton, handleLeaderboardAutocomplete } from "@/lib/commands/leaderboard";
 import { refreshLiveBoards } from "@/lib/liveboard";
@@ -38,22 +40,25 @@ export async function POST(req: Request) {
 
   // 3. Autocomplete: suggestions while someone types.
   if (type === InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE) {
-    if (name === "roster") return handleRosterAutocomplete(interaction);
+    if (name === "dev") return handleRosterAutocomplete(interaction);
     if (name === "ad") return handleAdAutocomplete(interaction);
-    if (name === "leaderboards-archive" || name === "leaderboards") return handleLeaderboardAutocomplete(interaction);
+    if (name === "leaderboards") return handleLeaderboardAutocomplete(interaction);
     if (name === "cheese" || name === "elixir") return handleEventAutocomplete(interaction);
   }
 
   // Anything that can change scores or the roster: redraw the live boards once the reply is sent.
   const changes =
-    (type === InteractionType.APPLICATION_COMMAND && ["ad", "cheese", "elixir", "roster"].includes(name ?? "")) ||
-    (type === InteractionType.MESSAGE_COMPONENT && /^(ad|roster):/.test(customId));
+    (type === InteractionType.APPLICATION_COMMAND && ["ad", "cheese", "dev"].includes(name ?? "")) ||
+    (type === InteractionType.MESSAGE_COMPONENT && /^(ad|roster):/.test(customId)) ||
+    (type === InteractionType.MODAL_SUBMIT && customId.startsWith("elixir:"));
   if (changes) after(refreshLiveBoards);
 
   // 4. Slash commands.
   if (type === InteractionType.APPLICATION_COMMAND) {
-    if (name === "grade") return handleGrade(interaction);
-    if (name === "roster") return handleRoster(interaction);
+    if (name === "grade") return handleGrade();
+    if (name === "roster-manage") return handleRosterManage(interaction);
+    if (name === "members") return handleRosterList(interaction);
+    if (name === "dev") return handleDev(interaction);
     if (name === "ad") return handleAd(interaction);
     if (name === "leaderboards") return handleLeaderboardImage(interaction);
     if (name === "leaderboards-live") return handleLeaderboardLive(interaction);
@@ -72,18 +77,12 @@ export async function POST(req: Request) {
     if (customId.startsWith("bd:")) return handleBoardButton(interaction);
   }
 
-  // 6. Anything else.
+  // 6. Submitted pop-up forms.
+  if (type === InteractionType.MODAL_SUBMIT) {
+    if (customId.startsWith("elixir:")) return handleElixirForm(interaction);
+  }
+
+  // 7. Anything else.
   return new Response("Unknown interaction", { status: 400 });
 }
 
-/** /grade: show tier, grade and points for a score. */
-function handleGrade(interaction: any) {
-  const score: number = interaction.data.options[0].value;
-  const tier = tierOf(score);
-  const { grade, points } = gradeOf(tier);
-  const tierText = tier === 0 ? "below T1" : `T${tier}`;
-  return Response.json({
-    type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
-    data: { content: `${GRADE_EMOJI[grade]} **${grade}** · ${tierText} · ${points} pts` },
-  });
-}

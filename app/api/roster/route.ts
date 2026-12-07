@@ -1,18 +1,19 @@
 /**
- * The roster page's API (link from /roster manage).
+ * The roster page's API (link from /roster-manage).
  *   GET  /api/roster?t=<token>                       → { leader, expiresAt, roster, archived }
  *   POST /api/roster { t, action, name?, memberId? } → { message, roster, archived }
  *     add      a new member; a name that belongs to a former member restores them instead
  *     remove   archives a member: history stays, this week's points still count,
  *              and they drop off the leaderboard from next week
  *     restore  brings a former member back with their old record
+ *     nickname-add / nickname-remove   { memberId, nickname }
  */
 import { readToken } from "@/lib/scan/token";
-import { addMember, findMember, listMembers, setActive } from "@/lib/roster";
+import { addMember, addNickname, removeNickname, findMember, listMembers, setActive } from "@/lib/roster";
 import { refreshLiveBoards } from "@/lib/liveboard";
 import { after } from "next/server";
 
-const EXPIRED = "This link has expired. Run /roster manage in Discord for a new one.";
+const EXPIRED = "This link has expired. Run /roster-manage in Discord for a new one.";
 
 async function rosterLists() {
   const all = await listMembers(true);
@@ -57,6 +58,26 @@ export async function POST(req: Request) {
       message = action === "remove"
         ? `${member.name} removed. Their points this week still count; they drop off next week.`
         : `${member.name} is back.`;
+    } else if (action === "nickname-add" || action === "nickname-remove") {
+      const id = String(body?.memberId ?? "");
+      const nickname = String(body?.nickname ?? "").trim().slice(0, 40);
+      const member = (await listMembers(true)).find((m) => m.id === id);
+      if (!member) return Response.json({ error: "Member not found." }, { status: 404 });
+      if (!nickname) return Response.json({ error: "Type a nickname." }, { status: 400 });
+
+      if (action === "nickname-remove") {
+        await removeNickname(member.id, nickname);
+        message = `Removed "${nickname}" from ${member.name}.`;
+      } else {
+        const result = await addNickname(member.id, nickname);
+        if (!result.ok) {
+          const why = result.reason === "taken" ? `"${nickname}" already belongs to ${result.owner.name}.`
+            : result.reason === "already" ? `${member.name} already goes by "${nickname}".`
+            : "That nickname has no letters or numbers.";
+          return Response.json({ error: why }, { status: 409 });
+        }
+        message = `${member.name} can now be found as "${result.key}".`;
+      }
     } else {
       return Response.json({ error: "Unknown action." }, { status: 400 });
     }

@@ -17,18 +17,16 @@ const pointsOption = {
   ],
 };
 
-const leaderboardCommands = [
-  ["leaderboards-card", "Weekly top 30 as a card, 10 per page"],
-  ["leaderboards-group", "Weekly results grouped by points"],
-  ["leaderboards-all", "Weekly results for everyone, 10 per page"],
-].map(([name, description]) => ({ name, description, options: [weekOption, pointsOption] }));
+const leaderboardCardCommand = {
+  name: "leaderboards-card", description: "Weekly top 30 as a text card, 10 per page", options: [weekOption, pointsOption],
+};
 
 const leaderboardImageCommand = {
   name: "leaderboards",
-  description: "The leaderboard picture (pick a past week to see it privately)",
+  description: "See the leaderboard (only you see it)",
   options: [
     pointsOption,
-    { type: 3, name: "week", description: "A past week (only you will see it)", required: false, autocomplete: true },
+    { type: 3, name: "week", description: "Pick a past week (default: this week)", required: false, autocomplete: true },
   ],
 };
 
@@ -38,22 +36,6 @@ const leaderboardLiveCommand = {
   options: [pointsOption],
 };
 
-const archiveCommand = {
-  name: "leaderboards-archive",
-  description: "Weekly results for any past week",
-  options: [
-    { type: 3, name: "week", description: "Start typing a week number", required: true, autocomplete: true },
-    {
-      type: 3, name: "view", description: "Layout (default: Top 30)",
-      choices: [
-        { name: "Top 30", value: "top" },
-        { name: "By points", value: "group" },
-        { name: "Everyone", value: "all" },
-      ],
-    },
-    pointsOption,
-  ],
-};
 
 // ---- Events: Cheese Trap + Elixir Scramble ----------------------------------------
 
@@ -66,9 +48,8 @@ const runOption = { type: 3, name: "run", description: "Which run (default: late
 
 const cheeseCommand = {
   name: "cheese",
-  description: "Cheese Trap participation",
+  description: "Cheese Trap fixes (runs normally come from /scan)",
   options: [
-    { type: 1, name: "new", description: "Start the next Cheese Trap run", options: [eventWeekOption] },
     {
       type: 1, name: "log", description: "Log a member who joined a run",
       options: [
@@ -86,71 +67,27 @@ const elixirCommand = {
   name: "elixir",
   description: "Elixir Scramble (Fridays, KT)",
   options: [
-    {
-      type: 1, name: "register", description: "Register a member as Main or Sub",
-      options: [
-        memberOption,
-        {
-          type: 3, name: "role", description: "Main/Starter or Sub", required: true,
-          choices: [{ name: "Main", value: "main" }, { name: "Sub", value: "sub" }],
-        },
-        eventWeekOption,
-      ],
-    },
-    {
-      type: 1, name: "result", description: "Record whether a registered member joined",
-      options: [
-        memberOption,
-        {
-          type: 3, name: "result", description: "What happened", required: true,
-          choices: [
-            { name: "Joined", value: "joined" },
-            { name: "No-show", value: "no-show" },
-            { name: "Excused (Main, no penalty)", value: "excused" },
-          ],
-        },
-        eventWeekOption,
-      ],
-    },
-    { type: 1, name: "unregister", description: "Remove a member's registration", options: [memberOption, eventWeekOption] },
+    { type: 1, name: "register", description: "Form: register many members as Main or Sub (or remove them)" },
+    { type: 1, name: "results", description: "Form: record Joined / No-show / Excused for many members" },
     { type: 1, name: "list", description: "Registered members and results", options: [eventWeekOption] },
   ],
 };
 
 const commands = [
+  { name: "grade", description: "How points work: AD grades, Cheese Trap, Elixir Scramble" },
+  { name: "roster-manage", description: "Add, remove or restore members and edit nicknames (leadership)" },
+  { name: "members", description: "The roster, A to Z (leadership)" },
   {
-    name: "grade",
-    description: "Check the grade for an AD score",
+    name: "dev",
+    description: "Developer tools",
+    default_member_permissions: "8", // only server admins see it; the code also checks the developer list
     options: [
       {
-        type: 4, // 4 = INTEGER
-        name: "score",
-        description: "Daily AD score",
-        required: true,
-        min_value: 0,
+        type: 1, name: "add", description: "Add a member by typing",
+        options: [{ type: 3, name: "name", description: "Full in-game name", required: true }],
       },
-    ],
-  },
-
-    {
-    name: "roster",
-    description: "Manage the alliance roster",
-    options: [
       {
-        type: 1, // 1 = SUB_COMMAND
-        name: "add",
-        description: "Add a member",
-        options: [
-          { type: 3, name: "name", description: "Full in-game name", required: true }, // 3 = STRING
-        ],
-      },
-      { type: 1, name: "list", description: "Show active members" },
-      { type: 1, name: "manage", description: "Open the roster page: add, remove or restore members" },
-
-            {
-        type: 1,
-        name: "nickname",
-        description: "Give a member a nickname for quick lookup",
+        type: 1, name: "nickname", description: "Give a member a nickname by typing",
         options: [
           { type: 3, name: "member", description: "Start typing a name", required: true, autocomplete: true },
           { type: 3, name: "nickname", description: "e.g. Smoldy", required: true },
@@ -158,8 +95,7 @@ const commands = [
       },
     ],
   },
-
-    {
+  {
     name: "ad",
     description: "Alliance Duel scores",
     options: [
@@ -192,8 +128,7 @@ const commands = [
 
   leaderboardImageCommand,
   leaderboardLiveCommand,
-  ...leaderboardCommands,
-  archiveCommand,
+  leaderboardCardCommand,
   cheeseCommand,
   elixirCommand,
   { name: "scan", description: "Upload AD and Cheese Trap screenshots (leadership)" },

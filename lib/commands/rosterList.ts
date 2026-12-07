@@ -1,5 +1,5 @@
 /**
- * /roster list (leadership, private): the roster as a compact card.
+ * /members (leadership, private): the roster as a compact card.
  * Names sorted A–Z (capitals and accents ignored), grouped under letter headers
  * with a count, about 25 names per page, ◀ ▶ to flip.
  * Button id: rosterlist:<page>
@@ -68,7 +68,7 @@ async function buildRosterList(page: number): Promise<V2 | null> {
       divider(),
       ...shown.map((g) => text(`**${g.letter}** · ${g.members.length}\n${g.members.map(entry).join("  ·  ")}`)),
       divider(),
-      text(`-# Page ${p + 1}/${all.length} · ${range} · nicknames in *(italics)* · manage with /roster manage`),
+      text(`-# Page ${p + 1}/${all.length} · ${range} · nicknames in *(italics)* · edit with /roster-manage`),
       ...(all.length > 1
         ? [row(
             { type: 2, style: 2, label: "◀ Prev", custom_id: `rosterlist:${p - 1}`, disabled: p === 0 },
@@ -79,9 +79,10 @@ async function buildRosterList(page: number): Promise<V2 | null> {
   };
 }
 
-export async function handleRosterList() {
+export async function handleRosterList(interaction: any) {
+  if (!isLeader(interaction)) return reply("🔒 Only leadership can see the roster list.");
   const card = await buildRosterList(0);
-  if (!card) return reply("The roster is empty. Add someone with `/roster add`.");
+  if (!card) return reply("The roster is empty. Add people with /roster-manage.");
   return replyV2(card, true); // only the leader who asked sees it
 }
 

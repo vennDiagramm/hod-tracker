@@ -103,6 +103,36 @@ export async function setElixirResult(week: string, memberId: string, result: "j
   }, { merge: true });
 }
 
+/** Registers several members with the same role in one write (the /elixir form). */
+export async function registerElixirMany(week: string, memberIds: string[], role: ElixirRole) {
+  if (!memberIds.length) return;
+  await weekDoc(week).set({
+    elixir: Object.fromEntries(memberIds.map((id) => [id, { role }])),
+    updatedAt: FieldValue.serverTimestamp(),
+  }, { merge: true });
+}
+
+/** Records the same result for several registered members in one write. */
+export async function setElixirResultMany(week: string, memberIds: string[], result: "joined" | "no-show" | "excused") {
+  if (!memberIds.length) return;
+  const value = { joined: result === "joined", excused: result === "excused" };
+  await weekDoc(week).set({
+    elixir: Object.fromEntries(memberIds.map((id) => [id, value])),
+    updatedAt: FieldValue.serverTimestamp(),
+  }, { merge: true });
+}
+
+/** Removes several registrations in one write. */
+export async function unregisterElixirMany(week: string, memberIds: string[]) {
+  if (!memberIds.length) return;
+  const [first, ...rest] = memberIds;
+  await weekDoc(week).update(
+    new FieldPath("elixir", first), FieldValue.delete(),
+    ...rest.flatMap((id) => [new FieldPath("elixir", id), FieldValue.delete()]),
+    "updatedAt", FieldValue.serverTimestamp(),
+  );
+}
+
 /** Removes a member's registration for the week. */
 export async function unregisterElixir(week: string, memberId: string) {
   await weekDoc(week).update(

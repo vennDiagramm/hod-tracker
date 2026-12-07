@@ -23,6 +23,13 @@ export function isLeader(interaction: any): boolean {
   return roles.some((r) => leaderRoles.includes(r)) || (!!userId && devIds.includes(userId));
 }
 
+/** Developer = on DISCORD_DEV_USER_IDS. Used for /dev (typing-only roster tools). */
+export function isDev(interaction: any): boolean {
+  const ids = (process.env.DISCORD_DEV_USER_IDS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  const userId: string | undefined = interaction.member?.user?.id ?? interaction.user?.id;
+  return !!userId && ids.includes(userId);
+}
+
 /** The name to record in "loggedBy" / "addedBy". */
 export function whoIs(interaction: any): string {
   const m = interaction.member;

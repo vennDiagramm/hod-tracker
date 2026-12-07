@@ -109,7 +109,7 @@ export async function handleAd(interaction: any) {
     const similar = rankCandidates(typed, await listMembers(), 3).filter((c) => c.score >= 60);
     const head = `📅 Logging ${dayLabel(week.monday, day)} · Week ${weekNumber(week.monday)}`;
     if (!similar.length) {
-      return reply(`${head}\n❓ No member matches "${typed}". Pick from the suggestions while typing, or add them with /roster add.`);
+      return reply(`${head}\n❓ No member matches "${typed}". Pick from the suggestions while typing, or add them with /roster-manage.`);
     }
     return replyMsg({
       content: `${head}\n🤔 "${typed}" isn't a saved name. Did you mean:`,

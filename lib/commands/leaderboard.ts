@@ -2,8 +2,8 @@
  * Leaderboards:
  *   /leaderboards         → the leaderboard picture (20 per page, ◀ ▶, link to the web page)
  *   /leaderboards-live    → a picture the bot keeps updated after every save (lib/liveboard.ts)
- *   /leaderboards-card (top 30) · /leaderboards-group · /leaderboards-all · /leaderboards-archive
- *                         → full leaderboard cards inside Discord (Components V2)
+ *   /leaderboards-card    → the Top 30 text card inside Discord (Components V2), as a fallback
+ * (Cards posted earlier as "group" or "all" can still flip pages.)
  * Numbering is by position (1, 2, 3…); ties are listed alphabetically under one header.
  * Ranking uses the weekly total (AD + Cheese + Elixir) unless points:"AD only" is picked.
  * Button id: lb:<kind>:<mode>:<week>:<page>
@@ -21,8 +21,6 @@ type Kind = "top" | "group" | "all";
 
 const KIND_BY_COMMAND: Record<string, Kind> = {
   "leaderboards-card": "top",
-  "leaderboards-group": "group",
-  "leaderboards-all": "all",
 };
 const TITLES: Record<Kind, string> = { top: "Top 30", group: "By points", all: "Everyone" };
 const HEADINGS: Record<Mode, string> = { total: "Weekly Ranking", ad: "Alliance Duel only" };
@@ -127,7 +125,7 @@ export async function buildLeaderboard(kind: Kind, mode: Mode, week: string, pag
     // A tie that continues past #30: say so instead of silently cutting it.
     if (kind === "top" && all.length > 30 && all[30].points === all[29].points) {
       const extra = all.slice(30).filter((r) => r.points === all[29].points).length;
-      note = `*+${extra} more tied at ${all[29].points} pts. See /leaderboards-group*`;
+      note = `*+${extra} more tied at ${all[29].points} pts. See everyone with /leaderboards*`;
     }
   }
   if (pages.length === 0) pages = [[text("Nothing logged yet.")]];
@@ -157,33 +155,23 @@ export async function buildLeaderboard(kind: Kind, mode: Mode, week: string, pag
   };
 }
 
-/** /leaderboards-card, -group, -all (this/last week) and -archive (any week). */
+/** /leaderboards-card (this or last week). */
 export async function handleLeaderboard(interaction: any) {
   const options = interaction.data.options ?? [];
   const get = (name: string) => options.find((o: any) => o.name === name)?.value;
   const now = currentWeek().monday;
   const mode: Mode = get("points") === "ad" ? "ad" : "total";
 
-  let kind: Kind;
-  let monday: number;
-
-  if (interaction.data.name === "leaderboards-archive") {
-    kind = (get("view") ?? "top") as Kind;
-    const id = String(get("week") ?? "");
-    monday = /^\d{4}-\d{2}-\d{2}$/.test(id) ? mondayOf(id) : NaN;
-    if (!(weekNumber(monday) >= 1 && monday <= now)) return reply("❓ Pick a week from the list.");
-  } else {
-    kind = KIND_BY_COMMAND[interaction.data.name];
-    monday = get("week") === "last" ? shiftWeeks(now, -1) : now;
-    if (weekNumber(monday) < 1) return reply("No tracked data for that week.");
-  }
+  const kind = KIND_BY_COMMAND[interaction.data.name] ?? "top";
+  const monday = get("week") === "last" ? shiftWeeks(now, -1) : now;
+  if (weekNumber(monday) < 1) return reply("No tracked data for that week.");
 
   return replyV2(await buildLeaderboard(kind, mode, weekId(monday), 0));
 }
 
 /**
- * /leaderboards: the leaderboard picture. This week's board is posted for everyone;
- * a past week picked in "week" is shown only to whoever asked.
+ * /leaderboards: the leaderboard picture, only for whoever asked (any week).
+ * The public copy is the live board (/leaderboards-live).
  */
 export async function handleLeaderboardImage(interaction: any) {
   const options = interaction.data.options ?? [];
@@ -194,11 +182,10 @@ export async function handleLeaderboardImage(interaction: any) {
   const current = await boardWeek();
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(picked) && weekNumber(mondayOf(picked)) >= 1 && mondayOf(picked) <= currentWeek().monday;
   if (picked && !valid) return reply("❓ Pick a week from the list.");
-  const past = valid && picked !== current;
 
   try {
-    const msg = await boardMessage({ live: false, mode, week: past ? picked : current, page: 0 });
-    return replyV2(msg, past);
+    const msg = await boardMessage({ live: false, mode, week: valid ? picked : current, page: 0 });
+    return replyV2(msg, true); // private: keeps the channel clean
   } catch (err) {
     console.error("leaderboards", err);
     return reply("⚠️ The leaderboard picture isn't set up yet (APP_URL is missing). Use /leaderboards-card for now.");
@@ -243,7 +230,7 @@ export async function handleLeaderboardButton(interaction: any) {
   return updateV2(await buildLeaderboard(kind as Kind, mode as Mode, week, Number(page)));
 }
 
-/** Week suggestions for /leaderboards and /leaderboards-archive. */
+/** Week suggestions for /leaderboards. */
 export function handleLeaderboardAutocomplete(interaction: any) {
   const focused = interaction.data.options?.find((o: any) => o.focused);
   const choices = focused?.name === "week" ? weekChoices(String(focused.value ?? "")) : [];
