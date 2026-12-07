@@ -42,12 +42,13 @@ export function handleHelp(interaction: any) {
 
   let site = "";
   try {
-    site = `\n-# 🌐 Website: ${siteUrl()}`;
+    site = `🌐 Website: ${siteUrl()}`;
   } catch { /* no site address set */ }
 
-  const sections: object[] = [text(`**For everyone**\n${list(EVERYONE)}${site}`)];
+  const sections: object[] = [text(`**For everyone**\n${list(EVERYONE)}`)];
   if (leader) sections.push(divider(), text(`**🔒 Leadership**\n${list(LEADERS)}`));
   if (dev) sections.push(divider(), text(`**🛠️ Developer**\n${list(DEV)}`));
+  if (site) sections.push(divider(), text(site)); // right under the last section, no line in between
 
   const who = dev ? "developer" : leader ? "leadership" : "member";
   return replyV2({
