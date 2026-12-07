@@ -18,7 +18,8 @@ const pointsOption = {
 };
 
 const leaderboardCommands = [
-  ["leaderboards", "Weekly top 30, 10 per page"],
+  ["leaderboards", "Weekly leaderboard: top 5 and a link to the full page"],
+  ["leaderboards-card", "Weekly top 30 as a card, 10 per page"],
   ["leaderboards-group", "Weekly results grouped by points"],
   ["leaderboards-all", "Weekly results for everyone, 10 per page"],
 ].map(([name, description]) => ({ name, description, options: [weekOption, pointsOption] }));

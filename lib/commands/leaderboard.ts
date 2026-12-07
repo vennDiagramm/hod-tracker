@@ -1,6 +1,8 @@
 /**
- * Leaderboard cards (Discord Components V2):
- *   /leaderboards (top 30) · /leaderboards-group · /leaderboards-all · /leaderboards-archive
+ * Leaderboards:
+ *   /leaderboards         → a short top-5 card with a button to the full web page (/leaderboard)
+ *   /leaderboards-card (top 30) · /leaderboards-group · /leaderboards-all · /leaderboards-archive
+ *                         → full leaderboard cards inside Discord (Components V2)
  * Numbering is by position (1, 2, 3…); ties are listed alphabetically under one header.
  * Ranking uses the weekly total (AD + Cheese + Elixir) unless points:"AD only" is picked.
  * Button id: lb:<kind>:<mode>:<week>:<page>
@@ -11,11 +13,12 @@ import { weekStandings, type Standing, type Mode } from "../standings";
 import { gradeOf, GRADE_EMOJI } from "../scoring";
 import { DAYS, currentWeek, weekId, mondayOf, weekLabel, weekNumber, shiftWeeks } from "../time";
 import { weekChoices } from "../choices";
+import { siteUrl } from "../scan/token";
 
 type Kind = "top" | "group" | "all";
 
 const KIND_BY_COMMAND: Record<string, Kind> = {
-  "leaderboards": "top",
+  "leaderboards-card": "top",
   "leaderboards-group": "group",
   "leaderboards-all": "all",
 };
@@ -152,7 +155,7 @@ export async function buildLeaderboard(kind: Kind, mode: Mode, week: string, pag
   };
 }
 
-/** /leaderboards, -group, -all (this/last week) and -archive (any week). */
+/** /leaderboards-card, -group, -all (this/last week) and -archive (any week). */
 export async function handleLeaderboard(interaction: any) {
   const options = interaction.data.options ?? [];
   const get = (name: string) => options.find((o: any) => o.name === name)?.value;
@@ -174,6 +177,39 @@ export async function handleLeaderboard(interaction: any) {
   }
 
   return replyV2(await buildLeaderboard(kind, mode, weekId(monday), 0));
+}
+
+/** /leaderboards: top 5 at a glance + a button to the full web page. */
+export async function handleLeaderboardWeb(interaction: any) {
+  const options = interaction.data.options ?? [];
+  const get = (name: string) => options.find((o: any) => o.name === name)?.value;
+  const now = currentWeek().monday;
+  const mode: Mode = get("points") === "ad" ? "ad" : "total";
+  const monday = get("week") === "last" ? shiftWeeks(now, -1) : now;
+  if (weekNumber(monday) < 1) return reply("No tracked data for that week.");
+
+  const week = weekId(monday);
+  let url: string;
+  try {
+    url = `${siteUrl()}/leaderboard?week=${week}${mode === "ad" ? "&view=ad" : ""}`;
+  } catch {
+    return reply("⚠️ The leaderboard page isn't set up yet (APP_URL is missing). Use /leaderboards-card for now.");
+  }
+
+  const all = await weekStandings(week, monday === now, mode);
+  const medals = ["🥇", "🥈", "🥉"];
+  const top = all.slice(0, 5).map((r, i) =>
+    `${medals[i] ?? `\`${i + 1}.\``} **${escapeMd(r.member.name)}** · ${r.points} pts`).join("\n");
+
+  return replyV2({
+    components: [container(CARD_COLOR, [
+      text(`## 🏆 ${HEADINGS[mode]}\n**${weekLabel(monday)}**`),
+      divider(),
+      text(top || "Nothing logged yet."),
+      text(`-# ${plural(all.length)} · tap below for everyone, past weeks and each member's breakdown`),
+      row({ type: 2, style: 5, label: "View full leaderboard", url }), // style 5 = link button
+    ])],
+  });
 }
 
 /** ◀ / ▶ clicks: redraw the same card at another page. */

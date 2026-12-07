@@ -3,7 +3,7 @@ import { verifyKey, InteractionType, InteractionResponseType } from "discord-int
 import { tierOf, gradeOf, GRADE_EMOJI } from "@/lib/scoring";
 import { handleRoster, handleRosterAutocomplete, handleRosterButton } from "@/lib/commands/roster";
 import { handleAd, handleAdAutocomplete, handleAdButton } from "@/lib/commands/ad";
-import { handleLeaderboard, handleLeaderboardButton, handleLeaderboardAutocomplete } from "@/lib/commands/leaderboard";
+import { handleLeaderboard, handleLeaderboardWeb, handleLeaderboardButton, handleLeaderboardAutocomplete } from "@/lib/commands/leaderboard";
 import { handleCheese, handleElixir, handleEventAutocomplete } from "@/lib/commands/events";
 import { handleScan } from "@/lib/commands/scan";
 
@@ -46,6 +46,7 @@ export async function POST(req: Request) {
     if (name === "grade") return handleGrade(interaction);
     if (name === "roster") return handleRoster(interaction);
     if (name === "ad") return handleAd(interaction);
+    if (name === "leaderboards") return handleLeaderboardWeb(interaction);
     if (name?.startsWith("leaderboards")) return handleLeaderboard(interaction);
     if (name === "cheese") return handleCheese(interaction);
     if (name === "elixir") return handleElixir(interaction);
