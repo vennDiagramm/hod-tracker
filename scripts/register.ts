@@ -74,6 +74,7 @@ const elixirCommand = {
 };
 
 const commands = [
+  { name: "help", description: "The commands you can use" },
   { name: "grade", description: "How points work: AD grades, Cheese Trap, Elixir Scramble" },
   { name: "sb", description: "Survival Battle schedule, in KT and your own time" },
   { name: "ad-guide", description: "Alliance Duel days: matching Survival Battle slots and any-time tasks" },

@@ -1,0 +1,62 @@
+/**
+ * /help: the commands this person can use, privately.
+ *   Members see the everyone-commands; leaders also see leadership commands;
+ *   the developer sees everything, including /dev.
+ * Keep this list in step with scripts/register.ts when commands change.
+ */
+import { replyV2, text, divider, container, isLeader, isDev } from "../discord";
+import { siteUrl } from "../scan/token";
+
+const CARD_COLOR = 0x5865f2;
+
+const EVERYONE = [
+  "`/leaderboards` This week's ranking, only you see it. Pick a past week in the **week** box.",
+  "`/leaderboards-card` Top 30 as a text card.",
+  "`/sb` Survival Battle schedule in Kingdom Time and your own time. ◀ ▶ for other days; ⭐ marks slots that also count for AD.",
+  "`/ad-guide` All 6 Alliance Duel days: matching Survival Battle slots and what counts any time that day.",
+  "`/grade` How points work: AD grades, Cheese Trap, Elixir Scramble.",
+  "`/help` This list.",
+];
+
+const LEADERS = [
+  "`/scan` Upload AD and Cheese Trap screenshots, check names, save.",
+  "`/roster-manage` Roster page: add, remove, restore members, edit nicknames.",
+  "`/members` The roster A–Z.",
+  "`/elixir register` · `results` · `list` Pop-up forms for many names at once, and the week's list.",
+  "`/cheese log` · `unlog` · `list` Fix a Cheese Trap run by hand.",
+  "`/ad log` Fix one member's AD day by hand.",
+  "`/leaderboards-live` Post a board here that updates itself after every save.",
+  "`/ad-daily` Post the day's AD picture and Survival Battle match here at every reset. `stop:True` turns it off.",
+];
+
+const DEV = [
+  "`/dev add` Add a member by typing.",
+  "`/dev nickname` Give a member a nickname by typing.",
+  "`/dev ad-images` Upload the AD pictures, named AD-Monday … AD-Saturday (all 6 at once is fine).",
+];
+
+export function handleHelp(interaction: any) {
+  const dev = isDev(interaction);
+  const leader = isLeader(interaction); // developers count as leaders too
+  const list = (lines: string[]) => lines.map((l) => `• ${l}`).join("\n");
+
+  let site = "";
+  try {
+    site = `\n-# 🌐 Full leaderboard: ${siteUrl()}/leaderboard`;
+  } catch { /* no site address set */ }
+
+  const sections: object[] = [text(`**For everyone**\n${list(EVERYONE)}${site}`)];
+  if (leader) sections.push(divider(), text(`**🔒 Leadership**\n${list(LEADERS)}`));
+  if (dev) sections.push(divider(), text(`**🛠️ Developer**\n${list(DEV)}`));
+
+  const who = dev ? "developer" : leader ? "leadership" : "member";
+  return replyV2({
+    components: [container(CARD_COLOR, [
+      text("## 📋 HoD Tracker commands"),
+      divider(),
+      ...sections,
+      divider(),
+      text(`-# Showing the commands for ${who}. Only you can see this.`),
+    ])],
+  }, true);
+}

@@ -3,6 +3,7 @@ import { verifyKey, InteractionType, InteractionResponseType } from "discord-int
 import { handleRosterManage, handleDev, handleRosterAutocomplete, handleRosterButton } from "@/lib/commands/roster";
 import { handleRosterList } from "@/lib/commands/rosterList";
 import { handleGrade } from "@/lib/commands/grade";
+import { handleHelp } from "@/lib/commands/help";
 import { handleElixirForm } from "@/lib/commands/elixirForm";
 import { handleSb, handleSbButton, handleAdGuide, handleAdDaily } from "@/lib/commands/gameCards";
 import { handleAd, handleAdAutocomplete, handleAdButton } from "@/lib/commands/ad";
@@ -57,6 +58,7 @@ export async function POST(req: Request) {
   // 4. Slash commands.
   if (type === InteractionType.APPLICATION_COMMAND) {
     if (name === "grade") return handleGrade();
+    if (name === "help") return handleHelp(interaction);
     if (name === "sb") return handleSb();
     if (name === "ad-guide") return handleAdGuide();
     if (name === "ad-daily") return handleAdDaily(interaction);
