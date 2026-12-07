@@ -5,6 +5,7 @@ import { handleRoster, handleRosterAutocomplete, handleRosterButton } from "@/li
 import { handleAd, handleAdAutocomplete, handleAdButton } from "@/lib/commands/ad";
 import { handleLeaderboard, handleLeaderboardButton, handleLeaderboardAutocomplete } from "@/lib/commands/leaderboard";
 import { handleCheese, handleElixir, handleEventAutocomplete } from "@/lib/commands/events";
+import { handleScan } from "@/lib/commands/scan";
 
 // Run this function in Singapore, next to the Firestore database.
 export const preferredRegion = "sin1";
@@ -48,6 +49,7 @@ export async function POST(req: Request) {
     if (name?.startsWith("leaderboards")) return handleLeaderboard(interaction);
     if (name === "cheese") return handleCheese(interaction);
     if (name === "elixir") return handleElixir(interaction);
+    if (name === "scan") return handleScan(interaction);
   }
 
   // 5. Button clicks: the custom_id prefix says which feature owns the button.

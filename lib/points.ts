@@ -11,7 +11,7 @@ export const POINTS = {
 } as const;
 
 /** One member's marks across a week's cheese runs: run number ("1", "2"…) → mark. Present = joined. */
-export type CheeseMark = { max: boolean };
+export type CheeseMark = { max: boolean; damage?: number }; // damage: kept when read from a screenshot
 export type CheeseMarks = Record<string, CheeseMark>;
 
 export type ElixirRole = "main" | "sub";

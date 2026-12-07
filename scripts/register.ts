@@ -178,6 +178,7 @@ const commands = [
   archiveCommand,
   cheeseCommand,
   elixirCommand,
+  { name: "scan", description: "Upload AD and Cheese Trap screenshots (leadership)" },
 ];
 
 /*

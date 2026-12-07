@@ -4,7 +4,9 @@
  *
  *   cheeseRuns:     3                                  how many runs this week
  *   cheeseRunDates: { "1": "2026-12-01", ... }         KT date each run was started
- *   cheese:         { <memberId>: { "1": { max } } }   present = joined that run
+ *   cheeseRunLevel: { "1": "12", ... }                 Cheese Trap level of each run (from /scan)
+ *   cheeseRunMax:   { "1": 550000000, ... }            max-reward damage of each run (null = not known yet)
+ *   cheese:         { <memberId>: { "1": { max, damage? } } }   present = joined that run
  *   elixir:         { <memberId>: { role, joined, excused } }
  */
 import { FieldPath, FieldValue } from "firebase-admin/firestore";
@@ -17,6 +19,8 @@ export type WeekData = {
   cells: WeekCells;
   cheeseRuns: number;
   cheeseRunDates: Record<string, string>;
+  cheeseRunLevel: Record<string, string>;
+  cheeseRunMax: Record<string, number | null>;
   cheese: Record<string, CheeseMarks>;
   elixir: Record<string, ElixirReg>;
 };
@@ -35,6 +39,8 @@ export async function getWeekData(week: string): Promise<WeekData> {
     cells: d.cells ?? {},
     cheeseRuns: d.cheeseRuns ?? 0,
     cheeseRunDates: d.cheeseRunDates ?? {},
+    cheeseRunLevel: d.cheeseRunLevel ?? {},
+    cheeseRunMax: d.cheeseRunMax ?? {},
     cheese: d.cheese ?? {},
     elixir,
   };
