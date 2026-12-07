@@ -35,6 +35,8 @@ const COLORS = {
 const MEDAL = ["#f5b301", "#c0c4cc", "#d9864a"];
 const DAY_LETTER = ["M", "T", "W", "T", "F", "S"];
 
+const ASCII = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join("");
+
 export const pageCount = (board: Board) => Math.max(1, Math.ceil(board.rows.length / PER_PAGE));
 
 function Column({ rows }: { rows: BoardRow[] }) {
@@ -88,8 +90,9 @@ export async function boardImage(board: Board, page: number): Promise<ImageRespo
   const footer = `${board.rows.length} members  ·  page ${p + 1} of ${pages}  ·  ties listed alphabetically`;
 
   const height = 6 + 40 + 64 + 40 + 36 + 34 + Math.max(left.length, 1) * ROW + 56;
-  const allText = [title, subtitle, footer, "#PLAYERPTSMTWFSABCXnot logged0123456789 ", ...rows.map((r) => r.name)].join("");
-  const fonts = await boardFonts(allText);
+  // Same font request for every page (all printable ASCII + every name this week),
+  // so after the first picture the fonts come from memory instead of Google.
+  const fonts = await boardFonts(ASCII + "·–" + board.rows.map((r) => r.name).join(""));
   const families = [...new Set(fonts.map((f) => f.name))].join(", ");
 
   return new ImageResponse(
@@ -133,8 +136,9 @@ export async function boardImage(board: Board, page: number): Promise<ImageRespo
       width: WIDTH,
       height,
       fonts,
-      // The URL carries a version, so a picture never changes once made.
-      headers: { "Cache-Control": "public, max-age=31536000, immutable" },
+      // The URL carries a version of the scores, so a picture never changes once made:
+      // Vercel's CDN (s-maxage) and Discord keep it, and the next request is instant.
+      headers: { "Cache-Control": "public, max-age=31536000, s-maxage=31536000, immutable" },
     },
   );
 }

@@ -198,6 +198,7 @@ export async function handleLeaderboardImage(interaction: any) {
 
   try {
     const msg = await boardMessage({ live: false, mode, week: past ? picked : current, page: 0 });
+    after(msg.warm); // draw pages 2+ while people look at page 1
     return replyV2(msg, past);
   } catch (err) {
     console.error("leaderboards", err);
@@ -213,6 +214,7 @@ export async function handleLeaderboardLive(interaction: any) {
   const options = interaction.data.options ?? [];
   const mode: Mode = options.find((o: any) => o.name === "points")?.value === "ad" ? "ad" : "total";
   const msg = await boardMessage({ live: true, mode, week: null, page: 0 });
+  after(msg.warm);
 
   // After replying, look up the message Discord created and remember it.
   after(async () => {
@@ -232,6 +234,7 @@ export async function handleBoardButton(interaction: any) {
   const p = Number(page) || 0;
   const msg = await boardMessage({ live, mode: mode === "ad" ? "ad" : "total", week: week === "current" ? null : week, page: p });
   if (live) after(() => setLiveBoardPage(interaction.message.id, p));
+  after(msg.warm);
   return updateV2(msg);
 }
 
