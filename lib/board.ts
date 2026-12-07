@@ -3,6 +3,7 @@
  * Server only (reads Firestore through weekStandings).
  */
 import { weekStandings, type Mode } from "./standings";
+import { getWeekData } from "./events";
 import { gradeOf, type Grade } from "./scoring";
 import { DAYS, currentWeek, mondayOf, shiftWeeks, weekId, weekLabel, weekNumber, type Day } from "./time";
 import type { ElixirState } from "./points";
@@ -24,6 +25,7 @@ export type Board = {
   label: string;
   isCurrent: boolean;
   view: Mode;
+  updatedAt: number | null;    // ms; when scores were last saved for this week
   rows: BoardRow[];
   weeks: { id: string; label: string }[]; // newest first, for the week picker
 };
@@ -43,13 +45,14 @@ export async function getBoard(weekParam: unknown, viewParam: unknown): Promise<
   const week = typeof weekParam === "string" && weeks.some((w) => w.id === weekParam) ? weekParam : current;
   const view: Mode = viewParam === "ad" ? "ad" : "total";
 
-  const standings = await weekStandings(week, week === current, view);
+  const [standings, data] = await Promise.all([weekStandings(week, week === current, view), getWeekData(week)]);
 
   return {
     week,
     label: weekLabel(mondayOf(week)),
     isCurrent: week === current,
     view,
+    updatedAt: data.updatedAt,
     weeks,
     rows: standings.map((s, i) => ({
       position: i + 1,

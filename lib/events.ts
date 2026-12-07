@@ -23,6 +23,7 @@ export type WeekData = {
   cheeseRunMax: Record<string, number | null>;
   cheese: Record<string, CheeseMarks>;
   elixir: Record<string, ElixirReg>;
+  updatedAt: number | null; // ms; last time anything was saved for this week
 };
 
 /** Everything about a week in one read. */
@@ -43,6 +44,7 @@ export async function getWeekData(week: string): Promise<WeekData> {
     cheeseRunMax: d.cheeseRunMax ?? {},
     cheese: d.cheese ?? {},
     elixir,
+    updatedAt: typeof d.updatedAt?.toMillis === "function" ? d.updatedAt.toMillis() : null,
   };
 }
 

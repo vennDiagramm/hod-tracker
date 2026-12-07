@@ -38,7 +38,6 @@ export async function boardMessage(opts: { live: boolean; mode: Mode; week: stri
   const board = await getBoard(week, opts.mode);
   const pages = pageCount(board);
   const page = Math.min(Math.max(opts.page, 0), pages - 1);
-  const now = Date.now();
 
   const base = siteUrl();
   const view = opts.mode === "ad" ? "&view=ad" : "";
@@ -46,6 +45,7 @@ export async function boardMessage(opts: { live: boolean; mode: Mode; week: stri
   // same address → the picture comes straight from cache (fast flips). New scores → new
   // address → Discord fetches the fresh picture.
   const v = createHash("sha1").update(JSON.stringify([board.label, board.view, board.rows])).digest("base64url").slice(0, 12);
+
   const imageUrl = (p: number) => `${base}/api/board/image?week=${week}${view}&page=${p}&v=${v}`;
   const image = imageUrl(page);
   const web = `${base}/leaderboard?week=${week}${view}`;
@@ -57,7 +57,8 @@ export async function boardMessage(opts: { live: boolean; mode: Mode; week: stri
     warm: () => warm(Array.from({ length: pages }, (_, p) => p).filter((p) => p !== page).map(imageUrl)),
     components: [
       { type: 12, items: [{ media: { url: image }, description: `${board.label} leaderboard, page ${page + 1}` }] }, // 12 = media gallery
-      text(`-# ${opts.live ? "Live board · " : ""}Updated <t:${Math.floor(now / 1000)}:R>`),
+      // When the scores last changed (not when this picture was made), so flipping pages doesn't reset it.
+      text(`-# ${opts.live ? "Live board · " : ""}${board.updatedAt ? `Scores updated <t:${Math.floor(board.updatedAt / 1000)}:R>` : board.label}`),
       row(
         { type: 2, style: 2, label: "◀ Prev", custom_id: id(page - 1), disabled: page === 0 },
         { type: 2, style: 2, label: `${page + 1} / ${pages}`, custom_id: `${id(page)}:noop`, disabled: true },
