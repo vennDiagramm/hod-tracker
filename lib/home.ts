@@ -6,7 +6,7 @@
  */
 import { AD_DAYS, SB_THEMES, ktDate, adDayOf, sbSlots, type SbTheme } from "./games";
 import { adImageInfo } from "./adImages";
-import { getBoard } from "./board";
+import { getBoard, type BoardRow } from "./board";
 import { boardWeek } from "./liveboard";
 import { DAY_NAMES, shortDate } from "./time";
 
@@ -22,7 +22,7 @@ export type HomeData = {
   };
   slots: HomeSlot[];           // today's 6 SB slots
   tomorrowFirst: HomeSlot;     // so "next" works during the last slot
-  board: { label: string; week: string; top: { position: number; name: string; points: number }[]; total: number };
+  board: { label: string; week: string; top: BoardRow[]; total: number }; // top 10, full details
 };
 
 const slot = (s: { hour: number; theme: SbTheme; start: number }, match: boolean): HomeSlot =>
@@ -56,7 +56,7 @@ export async function getHome(): Promise<HomeData> {
       label: board.label,
       week: board.week,
       total: board.rows.length,
-      top: board.rows.slice(0, 5).map((r) => ({ position: r.position, name: r.name, points: r.points })),
+      top: board.rows.slice(0, 10),
     },
   };
 }

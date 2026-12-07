@@ -3,6 +3,7 @@
  * The leaderboard page's view: week picker, Total / AD toggle, search,
  * and a tap-to-open breakdown per member.
  */
+import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Board as BoardData, BoardRow } from "@/lib/board";
@@ -92,8 +93,8 @@ function Breakdown({ row, view }: { row: BoardRow; view: BoardData["view"] }) {
   );
 }
 
-/** Computer screens: everything in one table, no tapping needed. */
-function WideTable({ rows, view, medals }: { rows: BoardRow[]; view: BoardData["view"]; medals: boolean }) {
+/** Computer screens: everything in one table, no tapping needed. Also used on the home page. */
+export function WideTable({ rows, view, medals }: { rows: BoardRow[]; view: BoardData["view"]; medals: boolean }) {
   return (
     <div className="hidden overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-800 lg:block">
       <table className="w-full text-sm">
@@ -160,7 +161,11 @@ export default function Board({ board }: { board: BoardData }) {
   return (
     <main className="mx-auto max-w-2xl p-4 pb-12 lg:max-w-6xl lg:p-8">
       <header className="mb-4">
-        <p className="text-xs font-medium uppercase tracking-wider text-zinc-500">House of Dragons</p>
+        <Link href="/" className="mb-1 flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.png" alt="" width={20} height={20} className="h-5 w-5" />
+          House of Dragons
+        </Link>
         <h1 className="text-2xl font-bold">{board.view === "ad" ? "Alliance Duel ranking" : "Weekly ranking"}</h1>
         <p className="text-sm text-zinc-500">
           {board.label}

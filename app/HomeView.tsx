@@ -4,8 +4,10 @@
  * slot, countdowns and local times update every second. Until the browser takes
  * over, times show in Kingdom Time only.
  */
+import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import type { HomeData, HomeSlot } from "@/lib/home";
+import { WideTable } from "./leaderboard/Board";
 
 const card = "rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900";
 const MEDAL = ["🥇", "🥈", "🥉"];
@@ -109,8 +111,9 @@ function SbNow({ data, now }: { data: HomeData; now: number | null }) {
   );
 }
 
+/** Phones: the top 5 as a short list. */
 function TopFive({ data }: { data: HomeData }) {
-  const b = data.board;
+  const b = { ...data.board, top: data.board.top.slice(0, 5) };
   return (
     <section className={card}>
       <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">Top 5 · {b.label}</p>
@@ -125,9 +128,23 @@ function TopFive({ data }: { data: HomeData }) {
           ))}
         </ol>
       ) : <p className="mt-2 text-sm text-zinc-500">Nothing logged yet this week.</p>}
-      <a href={`/leaderboard?week=${b.week}`} className="mt-3 inline-block text-sm font-medium underline decoration-dotted">
+      <Link href={`/leaderboard?week=${b.week}`} className="mt-3 inline-block text-sm font-medium underline decoration-dotted">
         Full leaderboard · all {b.total} members →
-      </a>
+      </Link>
+    </section>
+  );
+}
+
+/** Computers: the top 10 across the full width, as on the leaderboard page. */
+function TopTen({ data }: { data: HomeData }) {
+  const b = data.board;
+  return (
+    <section className={card}>
+      <div className="mb-3 flex items-baseline justify-between">
+        <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">Top 10 · {b.label}</p>
+        <Link href={`/leaderboard?week=${b.week}`} className="text-sm font-medium underline decoration-dotted">Full leaderboard · all {b.total} members →</Link>
+      </div>
+      {b.top.length ? <WideTable rows={b.top} view="total" medals /> : <p className="text-sm text-zinc-500">Nothing logged yet this week.</p>}
     </section>
   );
 }
@@ -139,21 +156,22 @@ export default function HomeView({ data }: { data: HomeData }) {
   return (
     <main className="mx-auto w-full max-w-2xl p-4 pb-12 lg:max-w-5xl lg:p-8">
       <header className="mb-6 flex items-center gap-4">
-        {/* Logo spot: replace this badge with the alliance logo (public/logo.png) when it arrives. */}
-        <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-zinc-900 text-lg font-bold text-white dark:bg-zinc-100 dark:text-zinc-900">HoD</div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/logo.png" alt="House of Dragons banner" width={56} height={56} className="h-14 w-14 shrink-0 rounded-2xl bg-zinc-900 p-1.5 dark:bg-zinc-800" />
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-bold">House of Dragons</h1>
           <p className="text-sm text-zinc-500">{data.dateLabel}{ktClock && <> · <span className="tabular-nums">{ktClock} KT now</span></>}</p>
         </div>
-        <a href="/leaderboard" className="hidden rounded-lg border border-zinc-300 px-3 py-2 text-sm font-medium hover:bg-zinc-100 sm:block dark:border-zinc-700 dark:hover:bg-zinc-800">Leaderboard</a>
+        <Link href="/leaderboard" className="hidden rounded-lg border border-zinc-300 px-3 py-2 text-sm font-medium hover:bg-zinc-100 sm:block dark:border-zinc-700 dark:hover:bg-zinc-800">Leaderboard</Link>
       </header>
 
+      {/* Computers: [Alliance Duel][Survival Battle], then the top 10 across the full width.
+          Phones: one column, with a short top 5. */}
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <TodayAd data={data} now={now} />
-        <div className="space-y-4">
-          <SbNow data={data} now={now} />
-          <TopFive data={data} />
-        </div>
+        <SbNow data={data} now={now} />
+        <div className="lg:hidden"><TopFive data={data} /></div>
+        <div className="hidden lg:col-span-2 lg:block"><TopTen data={data} /></div>
       </div>
 
       <footer className="mt-8 text-xs text-zinc-500">
