@@ -135,16 +135,17 @@ function TopFive({ data }: { data: HomeData }) {
   );
 }
 
-/** Computers: the top 10 across the full width, as on the leaderboard page. */
-function TopTen({ data }: { data: HomeData }) {
+/** Computers: the top 5 across the full width, as on the leaderboard page. */
+function TopWide({ data }: { data: HomeData }) {
   const b = data.board;
+  const top = b.top.slice(0, 5);
   return (
     <section className={card}>
-      <div className="mb-3 flex items-baseline justify-between">
-        <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">Top 10 · {b.label}</p>
-        <Link href={`/leaderboard?week=${b.week}`} className="text-sm font-medium underline decoration-dotted">Full leaderboard · all {b.total} members →</Link>
-      </div>
-      {b.top.length ? <WideTable rows={b.top} view="total" medals /> : <p className="text-sm text-zinc-500">Nothing logged yet this week.</p>}
+      <p className="mb-3 text-xs font-medium uppercase tracking-wide text-zinc-500">Top 5 · {b.label}</p>
+      {top.length ? <WideTable rows={top} view="total" medals /> : <p className="text-sm text-zinc-500">Nothing logged yet this week.</p>}
+      <Link href={`/leaderboard?week=${b.week}`} className="mt-3 inline-block text-sm font-medium underline decoration-dotted">
+        Full leaderboard · all {b.total} members →
+      </Link>
     </section>
   );
 }
@@ -165,13 +166,13 @@ export default function HomeView({ data }: { data: HomeData }) {
         <Link href="/leaderboard" className="hidden rounded-lg border border-zinc-300 px-3 py-2 text-sm font-medium hover:bg-zinc-100 sm:block dark:border-zinc-700 dark:hover:bg-zinc-800">Leaderboard</Link>
       </header>
 
-      {/* Computers: [Alliance Duel][Survival Battle], then the top 10 across the full width.
-          Phones: one column, with a short top 5. */}
+      {/* Computers: [Alliance Duel][Survival Battle], then the top 5 across the full width.
+          Phones: one column, with a short top 5 list. */}
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <TodayAd data={data} now={now} />
         <SbNow data={data} now={now} />
         <div className="lg:hidden"><TopFive data={data} /></div>
-        <div className="hidden lg:col-span-2 lg:block"><TopTen data={data} /></div>
+        <div className="hidden lg:col-span-2 lg:block"><TopWide data={data} /></div>
       </div>
 
       <footer className="mt-8 text-xs text-zinc-500">
