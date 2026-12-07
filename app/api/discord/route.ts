@@ -8,6 +8,7 @@ import { refreshLiveBoards } from "@/lib/liveboard";
 import { after } from "next/server";
 import { handleCheese, handleElixir, handleEventAutocomplete } from "@/lib/commands/events";
 import { handleScan } from "@/lib/commands/scan";
+import { handleRosterListButton } from "@/lib/commands/rosterList";
 
 // Run this function in Singapore, next to the Firestore database.
 export const preferredRegion = "sin1";
@@ -64,6 +65,7 @@ export async function POST(req: Request) {
 
   // 5. Button clicks: the custom_id prefix says which feature owns the button.
   if (type === InteractionType.MESSAGE_COMPONENT) {
+    if (customId.startsWith("rosterlist:")) return handleRosterListButton(interaction);
     if (customId.startsWith("roster:")) return handleRosterButton(interaction);
     if (customId.startsWith("ad:")) return handleAdButton(interaction);
     if (customId.startsWith("lb:")) return handleLeaderboardButton(interaction);

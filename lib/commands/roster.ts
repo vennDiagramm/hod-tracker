@@ -6,6 +6,7 @@ import { reply, isLeader, whoIs, button, replyWithButtons, update, replyMsg, row
 import { makeToken, siteUrl, LINK_MINUTES } from "../scan/token";
 import { addMember, listMembers, resolveMember, addNickname, findMember } from "../roster";
 import { rankCandidates } from "../match";
+import { handleRosterList } from "./rosterList";
 
 export async function handleRoster(interaction: any) {
   if (!isLeader(interaction)) {
@@ -65,15 +66,8 @@ export async function handleRoster(interaction: any) {
       return reply(`✅ Added **${name}** to the roster.`);
     }
 
-    case "list": {
-      const list = await listMembers();
-      if (list.length === 0) return reply("The roster is empty. Add someone with `/roster add`.");
-      const lines = list.map((m, i) => {
-        const nicks = m.nicknames.length ? ` *(${m.nicknames.join(", ")})*` : "";
-        return `${i + 1}. ${m.name}${nicks}`;
-      });
-      return reply(`**Roster (${list.length})**\n${lines.join("\n")}`);
-    }
+    case "list":
+      return handleRosterList();
 
     case "nickname": {
       const member = await resolveMember(String(opt("member")));
