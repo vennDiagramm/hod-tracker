@@ -42,3 +42,7 @@ next-env.d.ts
 
 
 /data/
+
+*.diff
+
+*.diff
