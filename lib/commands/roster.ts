@@ -1,8 +1,9 @@
 /**
- * /roster add | list | nickname  (+ autocomplete for member names)
+ * /roster add | list | nickname | manage  (+ autocomplete for member names)
  */
 import { InteractionResponseType } from "discord-interactions";
-import { reply, isLeader, whoIs, button, replyWithButtons, update } from "../discord";
+import { reply, isLeader, whoIs, button, replyWithButtons, update, replyMsg, row } from "../discord";
+import { makeToken, siteUrl, LINK_MINUTES } from "../scan/token";
 import { addMember, listMembers, resolveMember, addNickname, findMember } from "../roster";
 import { rankCandidates } from "../match";
 
@@ -15,6 +16,24 @@ export async function handleRoster(interaction: any) {
   const opt = (name: string) => sub.options?.find((o: any) => o.name === name)?.value;
 
   switch (sub.name) {
+    case "manage": {
+      // A private link to the roster page: add, remove and restore members.
+      const uid: string = interaction.member?.user?.id ?? interaction.user?.id ?? "";
+      let url: string;
+      try {
+        url = `${siteUrl()}/roster?t=${makeToken(uid, whoIs(interaction), "roster")}`;
+      } catch (err) {
+        console.error("roster link", err);
+        return reply("⚠️ The roster page isn't set up yet (SCAN_SECRET or APP_URL is missing).");
+      }
+      return replyMsg({
+        content:
+          `👥 **Manage the roster**\n` +
+          `Add new joiners, remove people who left, or bring someone back.\n` +
+          `-# This link is only for you and stops working in ${LINK_MINUTES} minutes. Don't share it.`,
+        components: [row({ type: 2, style: 5, label: "Open roster page", url })], // style 5 = link button
+      });
+    }
     case "add": {
       const name = String(opt("name")).trim();
 

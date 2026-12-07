@@ -6,7 +6,10 @@
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+export type LinkScope = "scan" | "roster";
+
 export type ScanToken = {
+  scope?: LinkScope; // which page the link opens (missing = "scan", for older links)
   uid: string;   // Discord user id
   name: string;  // display name, for "loggedBy"
   exp: number;   // expiry, ms since epoch
@@ -24,13 +27,16 @@ function secret(): string {
 
 const sign = (body: string) => createHmac("sha256", secret()).update(body).digest("base64url");
 
-export function makeToken(uid: string, name: string, nowMs = Date.now()): string {
-  const body = b64(JSON.stringify({ uid, name, exp: nowMs + LINK_MINUTES * 60_000 } satisfies ScanToken));
+export function makeToken(uid: string, name: string, scope: LinkScope = "scan", nowMs = Date.now()): string {
+  const body = b64(JSON.stringify({ scope, uid, name, exp: nowMs + LINK_MINUTES * 60_000 } satisfies ScanToken));
   return `${body}.${sign(body)}`;
 }
 
-/** The token's contents, or null if it was tampered with or has expired. */
-export function readToken(token: unknown, nowMs = Date.now()): ScanToken | null {
+/**
+ * The token's contents, or null if it was tampered with, has expired,
+ * or was made for a different page (a roster link can't upload, and the reverse).
+ */
+export function readToken(token: unknown, scope: LinkScope = "scan", nowMs = Date.now()): ScanToken | null {
   if (typeof token !== "string") return null;
   const [body, sig] = token.split(".");
   if (!body || !sig) return null;
@@ -41,6 +47,7 @@ export function readToken(token: unknown, nowMs = Date.now()): ScanToken | null 
 
   try {
     const data = JSON.parse(Buffer.from(body, "base64url").toString()) as ScanToken;
+    if ((data.scope ?? "scan") !== scope) return null;
     return typeof data.exp === "number" && data.exp > nowMs ? data : null;
   } catch {
     return null;

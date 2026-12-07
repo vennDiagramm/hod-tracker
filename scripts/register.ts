@@ -130,6 +130,7 @@ const commands = [
         ],
       },
       { type: 1, name: "list", description: "Show active members" },
+      { type: 1, name: "manage", description: "Open the roster page: add, remove or restore members" },
 
             {
         type: 1,
