@@ -75,6 +75,13 @@ const elixirCommand = {
 
 const commands = [
   { name: "grade", description: "How points work: AD grades, Cheese Trap, Elixir Scramble" },
+  { name: "sb", description: "Survival Battle schedule, in KT and your own time" },
+  { name: "ad-guide", description: "Alliance Duel days: matching Survival Battle slots and any-time tasks" },
+  {
+    name: "ad-daily",
+    description: "Post the day's Alliance Duel card here at every reset (leadership)",
+    options: [{ type: 5, name: "stop", description: "Turn the daily post off" }], // 5 = BOOLEAN
+  },
   { name: "roster-manage", description: "Add, remove or restore members and edit nicknames (leadership)" },
   { name: "members", description: "The roster, A to Z (leadership)" },
   {

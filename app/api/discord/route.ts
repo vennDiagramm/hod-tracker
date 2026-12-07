@@ -4,6 +4,7 @@ import { handleRosterManage, handleDev, handleRosterAutocomplete, handleRosterBu
 import { handleRosterList } from "@/lib/commands/rosterList";
 import { handleGrade } from "@/lib/commands/grade";
 import { handleElixirForm } from "@/lib/commands/elixirForm";
+import { handleSb, handleSbButton, handleAdGuide, handleAdDaily } from "@/lib/commands/gameCards";
 import { handleAd, handleAdAutocomplete, handleAdButton } from "@/lib/commands/ad";
 import { handleLeaderboard, handleLeaderboardImage, handleLeaderboardLive, handleBoardButton, handleLeaderboardButton, handleLeaderboardAutocomplete } from "@/lib/commands/leaderboard";
 import { refreshLiveBoards } from "@/lib/liveboard";
@@ -56,6 +57,9 @@ export async function POST(req: Request) {
   // 4. Slash commands.
   if (type === InteractionType.APPLICATION_COMMAND) {
     if (name === "grade") return handleGrade();
+    if (name === "sb") return handleSb();
+    if (name === "ad-guide") return handleAdGuide();
+    if (name === "ad-daily") return handleAdDaily(interaction);
     if (name === "roster-manage") return handleRosterManage(interaction);
     if (name === "members") return handleRosterList(interaction);
     if (name === "dev") return handleDev(interaction);
@@ -75,6 +79,7 @@ export async function POST(req: Request) {
     if (customId.startsWith("ad:")) return handleAdButton(interaction);
     if (customId.startsWith("lb:")) return handleLeaderboardButton(interaction);
     if (customId.startsWith("bd:")) return handleBoardButton(interaction);
+    if (customId.startsWith("sb:")) return handleSbButton(interaction);
   }
 
   // 6. Submitted pop-up forms.
