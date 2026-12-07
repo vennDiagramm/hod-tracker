@@ -9,6 +9,8 @@
  */
 import { readToken } from "@/lib/scan/token";
 import { addMember, findMember, listMembers, setActive } from "@/lib/roster";
+import { refreshLiveBoards } from "@/lib/liveboard";
+import { after } from "next/server";
 
 const EXPIRED = "This link has expired. Run /roster manage in Discord for a new one.";
 
@@ -59,6 +61,7 @@ export async function POST(req: Request) {
       return Response.json({ error: "Unknown action." }, { status: 400 });
     }
 
+    after(refreshLiveBoards);
     return Response.json({ message, ...(await rosterLists()) });
   } catch (err) {
     console.error("roster", err);

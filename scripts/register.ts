@@ -18,11 +18,25 @@ const pointsOption = {
 };
 
 const leaderboardCommands = [
-  ["leaderboards", "Weekly leaderboard: top 5 and a link to the full page"],
   ["leaderboards-card", "Weekly top 30 as a card, 10 per page"],
   ["leaderboards-group", "Weekly results grouped by points"],
   ["leaderboards-all", "Weekly results for everyone, 10 per page"],
 ].map(([name, description]) => ({ name, description, options: [weekOption, pointsOption] }));
+
+const leaderboardImageCommand = {
+  name: "leaderboards",
+  description: "The leaderboard picture (pick a past week to see it privately)",
+  options: [
+    pointsOption,
+    { type: 3, name: "week", description: "A past week (only you will see it)", required: false, autocomplete: true },
+  ],
+};
+
+const leaderboardLiveCommand = {
+  name: "leaderboards-live",
+  description: "Post a leaderboard here that updates itself after every save (leadership)",
+  options: [pointsOption],
+};
 
 const archiveCommand = {
   name: "leaderboards-archive",
@@ -176,6 +190,8 @@ const commands = [
     ],
   },
 
+  leaderboardImageCommand,
+  leaderboardLiveCommand,
   ...leaderboardCommands,
   archiveCommand,
   cheeseCommand,

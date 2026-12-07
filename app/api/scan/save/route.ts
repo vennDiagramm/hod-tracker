@@ -5,6 +5,8 @@
 import { readToken } from "@/lib/scan/token";
 import { isScanWeek } from "@/lib/scan/weeks";
 import { saveScan } from "@/lib/scan/save";
+import { refreshLiveBoards } from "@/lib/liveboard";
+import { after } from "next/server";
 
 export const maxDuration = 60;
 
@@ -18,7 +20,9 @@ export async function POST(req: Request) {
   const cheese = Array.isArray(body?.cheese) ? body.cheese.slice(0, 20) : [];
 
   try {
-    return Response.json(await saveScan(body.week, token.name, ad, cheese));
+    const result = await saveScan(body.week, token.name, ad, cheese);
+    after(refreshLiveBoards); // redraw the live boards once the page has its answer
+    return Response.json(result);
   } catch (err) {
     console.error("scan/save", err);
     return Response.json({ error: "Saving failed partway. Press Save again: it is safe to repeat and will not double-count." }, { status: 500 });

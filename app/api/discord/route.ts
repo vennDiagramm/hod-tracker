@@ -3,7 +3,9 @@ import { verifyKey, InteractionType, InteractionResponseType } from "discord-int
 import { tierOf, gradeOf, GRADE_EMOJI } from "@/lib/scoring";
 import { handleRoster, handleRosterAutocomplete, handleRosterButton } from "@/lib/commands/roster";
 import { handleAd, handleAdAutocomplete, handleAdButton } from "@/lib/commands/ad";
-import { handleLeaderboard, handleLeaderboardWeb, handleLeaderboardButton, handleLeaderboardAutocomplete } from "@/lib/commands/leaderboard";
+import { handleLeaderboard, handleLeaderboardImage, handleLeaderboardLive, handleBoardButton, handleLeaderboardButton, handleLeaderboardAutocomplete } from "@/lib/commands/leaderboard";
+import { refreshLiveBoards } from "@/lib/liveboard";
+import { after } from "next/server";
 import { handleCheese, handleElixir, handleEventAutocomplete } from "@/lib/commands/events";
 import { handleScan } from "@/lib/commands/scan";
 
@@ -37,16 +39,23 @@ export async function POST(req: Request) {
   if (type === InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE) {
     if (name === "roster") return handleRosterAutocomplete(interaction);
     if (name === "ad") return handleAdAutocomplete(interaction);
-    if (name === "leaderboards-archive") return handleLeaderboardAutocomplete(interaction);
+    if (name === "leaderboards-archive" || name === "leaderboards") return handleLeaderboardAutocomplete(interaction);
     if (name === "cheese" || name === "elixir") return handleEventAutocomplete(interaction);
   }
+
+  // Anything that can change scores or the roster: redraw the live boards once the reply is sent.
+  const changes =
+    (type === InteractionType.APPLICATION_COMMAND && ["ad", "cheese", "elixir", "roster"].includes(name ?? "")) ||
+    (type === InteractionType.MESSAGE_COMPONENT && /^(ad|roster):/.test(customId));
+  if (changes) after(refreshLiveBoards);
 
   // 4. Slash commands.
   if (type === InteractionType.APPLICATION_COMMAND) {
     if (name === "grade") return handleGrade(interaction);
     if (name === "roster") return handleRoster(interaction);
     if (name === "ad") return handleAd(interaction);
-    if (name === "leaderboards") return handleLeaderboardWeb(interaction);
+    if (name === "leaderboards") return handleLeaderboardImage(interaction);
+    if (name === "leaderboards-live") return handleLeaderboardLive(interaction);
     if (name?.startsWith("leaderboards")) return handleLeaderboard(interaction);
     if (name === "cheese") return handleCheese(interaction);
     if (name === "elixir") return handleElixir(interaction);
@@ -58,6 +67,7 @@ export async function POST(req: Request) {
     if (customId.startsWith("roster:")) return handleRosterButton(interaction);
     if (customId.startsWith("ad:")) return handleAdButton(interaction);
     if (customId.startsWith("lb:")) return handleLeaderboardButton(interaction);
+    if (customId.startsWith("bd:")) return handleBoardButton(interaction);
   }
 
   // 6. Anything else.

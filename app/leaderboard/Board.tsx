@@ -92,6 +92,59 @@ function Breakdown({ row, view }: { row: BoardRow; view: BoardData["view"] }) {
   );
 }
 
+/** Computer screens: everything in one table, no tapping needed. */
+function WideTable({ rows, view, medals }: { rows: BoardRow[]; view: BoardData["view"]; medals: boolean }) {
+  return (
+    <div className="hidden overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-800 lg:block">
+      <table className="w-full text-sm">
+        <thead className="bg-zinc-50 text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-900">
+          <tr>
+            <th className="w-14 px-3 py-3 text-left">#</th>
+            <th className="px-3 py-3 text-left">Player</th>
+            {DAYS.map((d) => <th key={d} className="w-20 px-1 py-3 text-center">{DAY_NAMES[d].slice(0, 3)}</th>)}
+            <th className="w-16 px-2 py-3 text-right">AD</th>
+            {view === "total" && <th className="w-28 px-2 py-3 text-right">Cheese</th>}
+            {view === "total" && <th className="w-20 px-2 py-3 text-right">Elixir</th>}
+            <th className="w-20 px-4 py-3 text-right">{view === "total" ? "Total" : "Points"}</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+          {rows.map((r) => {
+            const top = medals && r.position <= 3 ? r.position - 1 : -1;
+            return (
+              <tr key={r.name} className={top >= 0 ? ["bg-amber-50 dark:bg-amber-950/20", "bg-zinc-50 dark:bg-zinc-800/30", "bg-orange-50 dark:bg-orange-950/20"][top] : "bg-white dark:bg-zinc-950"}>
+                <td className="px-3 py-2 text-lg font-bold tabular-nums text-zinc-500">{top >= 0 ? MEDAL[top] : r.position}</td>
+                <td className="px-3 py-2 font-medium">{r.name}</td>
+                {DAYS.map((d) => {
+                  const day = r.days[d];
+                  return (
+                    <td key={d} className="px-1 py-2 text-center">
+                      <div className={`mx-auto grid h-6 w-6 place-items-center rounded-md text-xs font-semibold ${day ? GRADE_STYLE[day.grade] : EMPTY}`}>{day ? day.grade : "–"}</div>
+                      <div className="mt-0.5 text-[11px] tabular-nums text-zinc-500">{day?.score != null ? shortAmount(day.score) : ""}</div>
+                    </td>
+                  );
+                })}
+                <td className="px-2 py-2 text-right tabular-nums">{r.ad}</td>
+                {view === "total" && (
+                  <td className="px-2 py-2 text-right tabular-nums" title={r.cheeseRuns.map((c) => `Run ${c.run}: ${c.max ? "max" : "joined"}`).join(", ")}>
+                    <span className="mr-1">{"🧀".repeat(r.cheeseRuns.length)}</span>{r.cheese}
+                  </td>
+                )}
+                {view === "total" && (
+                  <td className="px-2 py-2 text-right tabular-nums" title={ELIXIR_TEXT[r.elixirState]}>
+                    <span className="mr-1">{r.elixirState === "joined" ? "🧪" : r.elixirState === "no-show" ? "🚫" : ""}</span>{r.elixir}
+                  </td>
+                )}
+                <td className="px-4 py-2 text-right text-lg font-bold tabular-nums">{r.points}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export default function Board({ board }: { board: BoardData }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -105,7 +158,7 @@ export default function Board({ board }: { board: BoardData }) {
   const logged = board.rows.filter((r) => r.points !== 0 || Object.keys(r.days).length).length;
 
   return (
-    <main className="mx-auto max-w-2xl p-4 pb-12">
+    <main className="mx-auto max-w-2xl p-4 pb-12 lg:max-w-6xl lg:p-8">
       <header className="mb-4">
         <p className="text-xs font-medium uppercase tracking-wider text-zinc-500">House of Dragons</p>
         <h1 className="text-2xl font-bold">{board.view === "ad" ? "Alliance Duel ranking" : "Weekly ranking"}</h1>
@@ -137,7 +190,9 @@ export default function Board({ board }: { board: BoardData }) {
       {board.rows.length === 0 && <p className="text-zinc-500">Nothing logged for this week yet.</p>}
       {board.rows.length > 0 && rows.length === 0 && <p className="text-zinc-500">No one matches “{query}”.</p>}
 
-      <ol className="space-y-2">
+      {rows.length > 0 && <WideTable rows={rows} view={board.view} medals={!q} />}
+
+      <ol className="space-y-2 lg:hidden">
         {rows.map((row) => {
           const top = row.position <= 3 && !q ? row.position - 1 : -1;
           const isOpen = open === row.name;
@@ -179,7 +234,7 @@ export default function Board({ board }: { board: BoardData }) {
           <span className="inline-flex items-center gap-1"><span className={`h-3 w-3 rounded-[3px] ${EMPTY}`} /> not logged</span>
           <span>🧀 cheese run</span><span>🧪 elixir</span><span>🚫 no-show</span>
         </p>
-        <p>{board.rows.length} members · {logged} with points · ties listed alphabetically · tap a name for details</p>
+        <p>{board.rows.length} members · {logged} with points · ties listed alphabetically<span className="lg:hidden"> · tap a name for details</span></p>
         <p>AD per day: A {formatAmount(TIERS[8])}+ = 15 · B {formatAmount(TIERS[5])}+ = 10 · C {formatAmount(TIERS[2])}+ = 5</p>
       </footer>
     </main>

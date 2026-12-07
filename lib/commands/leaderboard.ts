@@ -1,6 +1,7 @@
 /**
  * Leaderboards:
- *   /leaderboards         → a short top-5 card with a button to the full web page (/leaderboard)
+ *   /leaderboards         → the leaderboard picture (20 per page, ◀ ▶, link to the web page)
+ *   /leaderboards-live    → a picture the bot keeps updated after every save (lib/liveboard.ts)
  *   /leaderboards-card (top 30) · /leaderboards-group · /leaderboards-all · /leaderboards-archive
  *                         → full leaderboard cards inside Discord (Components V2)
  * Numbering is by position (1, 2, 3…); ties are listed alphabetically under one header.
@@ -8,12 +9,13 @@
  * Button id: lb:<kind>:<mode>:<week>:<page>
  */
 import { InteractionResponseType } from "discord-interactions";
-import { reply, row, escapeMd, replyV2, updateV2, text, divider, container, type V2 } from "../discord";
+import { reply, row, escapeMd, replyV2, updateV2, text, divider, container, isLeader, whoIs, type V2 } from "../discord";
 import { weekStandings, type Standing, type Mode } from "../standings";
 import { gradeOf, GRADE_EMOJI } from "../scoring";
 import { DAYS, currentWeek, weekId, mondayOf, weekLabel, weekNumber, shiftWeeks } from "../time";
 import { weekChoices } from "../choices";
-import { siteUrl } from "../scan/token";
+import { after } from "next/server";
+import { boardMessage, boardWeek, saveLiveBoard, setLiveBoardPage } from "../liveboard";
 
 type Kind = "top" | "group" | "all";
 
@@ -179,37 +181,58 @@ export async function handleLeaderboard(interaction: any) {
   return replyV2(await buildLeaderboard(kind, mode, weekId(monday), 0));
 }
 
-/** /leaderboards: top 5 at a glance + a button to the full web page. */
-export async function handleLeaderboardWeb(interaction: any) {
+/**
+ * /leaderboards: the leaderboard picture. This week's board is posted for everyone;
+ * a past week picked in "week" is shown only to whoever asked.
+ */
+export async function handleLeaderboardImage(interaction: any) {
   const options = interaction.data.options ?? [];
   const get = (name: string) => options.find((o: any) => o.name === name)?.value;
-  const now = currentWeek().monday;
   const mode: Mode = get("points") === "ad" ? "ad" : "total";
-  const monday = get("week") === "last" ? shiftWeeks(now, -1) : now;
-  if (weekNumber(monday) < 1) return reply("No tracked data for that week.");
 
-  const week = weekId(monday);
-  let url: string;
+  const picked = String(get("week") ?? "");
+  const current = await boardWeek();
+  const valid = /^\d{4}-\d{2}-\d{2}$/.test(picked) && weekNumber(mondayOf(picked)) >= 1 && mondayOf(picked) <= currentWeek().monday;
+  if (picked && !valid) return reply("❓ Pick a week from the list.");
+  const past = valid && picked !== current;
+
   try {
-    url = `${siteUrl()}/leaderboard?week=${week}${mode === "ad" ? "&view=ad" : ""}`;
-  } catch {
-    return reply("⚠️ The leaderboard page isn't set up yet (APP_URL is missing). Use /leaderboards-card for now.");
+    const msg = await boardMessage({ live: false, mode, week: past ? picked : current, page: 0 });
+    return replyV2(msg, past);
+  } catch (err) {
+    console.error("leaderboards", err);
+    return reply("⚠️ The leaderboard picture isn't set up yet (APP_URL is missing). Use /leaderboards-card for now.");
   }
+}
 
-  const all = await weekStandings(week, monday === now, mode);
-  const medals = ["🥇", "🥈", "🥉"];
-  const top = all.slice(0, 5).map((r, i) =>
-    `${medals[i] ?? `\`${i + 1}.\``} **${escapeMd(r.member.name)}** · ${r.points} pts`).join("\n");
+/** /leaderboards-live (leadership): posts a board here that updates itself after every save. */
+export async function handleLeaderboardLive(interaction: any) {
+  if (!isLeader(interaction)) return reply("🔒 Only leadership can set up the live board.");
+  if (!process.env.DISCORD_BOT_TOKEN) return reply("⚠️ Add DISCORD_BOT_TOKEN to Vercel first: the bot needs it to update the board.");
 
-  return replyV2({
-    components: [container(CARD_COLOR, [
-      text(`## 🏆 ${HEADINGS[mode]}\n**${weekLabel(monday)}**`),
-      divider(),
-      text(top || "Nothing logged yet."),
-      text(`-# ${plural(all.length)} · tap below for everyone, past weeks and each member's breakdown`),
-      row({ type: 2, style: 5, label: "View full leaderboard", url }), // style 5 = link button
-    ])],
+  const options = interaction.data.options ?? [];
+  const mode: Mode = options.find((o: any) => o.name === "points")?.value === "ad" ? "ad" : "total";
+  const msg = await boardMessage({ live: true, mode, week: null, page: 0 });
+
+  // After replying, look up the message Discord created and remember it.
+  after(async () => {
+    const res = await fetch(`https://discord.com/api/v10/webhooks/${interaction.application_id}/${interaction.token}/messages/@original`);
+    if (!res.ok) return console.error("leaderboards-live: couldn't read the posted board", res.status, await res.text());
+    const posted = await res.json();
+    await saveLiveBoard({ channelId: posted.channel_id, messageId: posted.id, mode, page: 0 }, whoIs(interaction));
   });
+
+  return replyV2(msg);
+}
+
+/** ◀ ▶ on a leaderboard picture: flips the page for everyone looking at that message. */
+export async function handleBoardButton(interaction: any) {
+  const [, kind, mode, week, page] = String(interaction.data.custom_id).split(":");
+  const live = kind === "live";
+  const p = Number(page) || 0;
+  const msg = await boardMessage({ live, mode: mode === "ad" ? "ad" : "total", week: week === "current" ? null : week, page: p });
+  if (live) after(() => setLiveBoardPage(interaction.message.id, p));
+  return updateV2(msg);
 }
 
 /** ◀ / ▶ clicks: redraw the same card at another page. */
@@ -220,7 +243,7 @@ export async function handleLeaderboardButton(interaction: any) {
   return updateV2(await buildLeaderboard(kind as Kind, mode as Mode, week, Number(page)));
 }
 
-/** Week suggestions for /leaderboards-archive. */
+/** Week suggestions for /leaderboards and /leaderboards-archive. */
 export function handleLeaderboardAutocomplete(interaction: any) {
   const focused = interaction.data.options?.find((o: any) => o.focused);
   const choices = focused?.name === "week" ? weekChoices(String(focused.value ?? "")) : [];
