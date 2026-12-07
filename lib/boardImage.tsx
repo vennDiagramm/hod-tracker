@@ -1,20 +1,27 @@
 /**
- * Draws the leaderboard as a PNG (like a printed scoreboard) for Discord.
+ * Draws the leaderboard as a wide PNG for Discord: two columns of 10
+ * (1–10 left, 11–20 right) so the text stays big when Discord shrinks it.
  * One picture = one page of up to 20 members.
  * Server only.
  */
 import { ImageResponse } from "next/og";
-import type { Board } from "./board";
-import { DAYS, DAY_NAMES } from "./time";
+import type { Board, BoardRow } from "./board";
+import { DAYS } from "./time";
 import { boardFonts } from "./boardFonts";
 
 export const PER_PAGE = 20;
+const PER_COLUMN = 10;
 
-const WIDTH = 1000;
-const ROW = 50;
+const WIDTH = 1600;
+const PAD = 48;
+const GAP = 56;                    // space between the two columns
+const ROW = 62;
+const COL_WIDTH = (WIDTH - PAD * 2 - GAP) / 2;
+const SQUARE = 22;
+const SQUARE_GAP = 6;
+
 const COLORS = {
   bg: "#18181b",
-  card: "#1f1f23",
   line: "#2e2e33",
   text: "#f4f4f5",
   muted: "#a1a1aa",
@@ -26,78 +33,95 @@ const COLORS = {
   X: "#ef4444",
 };
 const MEDAL = ["#f5b301", "#c0c4cc", "#d9864a"];
+const DAY_LETTER = ["M", "T", "W", "T", "F", "S"];
 
 export const pageCount = (board: Board) => Math.max(1, Math.ceil(board.rows.length / PER_PAGE));
+
+function Column({ rows }: { rows: BoardRow[] }) {
+  return (
+    <div style={{ width: COL_WIDTH, flexShrink: 0, display: "flex", flexDirection: "column" }}>
+      {/* Column headers */}
+      <div style={{ display: "flex", alignItems: "center", paddingBottom: 10, borderBottom: `2px solid ${COLORS.line}`, fontSize: 18, color: COLORS.muted, letterSpacing: 1 }}>
+        <div style={{ width: 64, display: "flex" }}>#</div>
+        <div style={{ flex: 1, display: "flex" }}>PLAYER</div>
+        <div style={{ display: "flex", gap: SQUARE_GAP, marginRight: 28 }}>
+          {DAY_LETTER.map((l, i) => <div key={i} style={{ width: SQUARE, display: "flex", justifyContent: "center" }}>{l}</div>)}
+        </div>
+        <div style={{ width: 80, display: "flex", justifyContent: "flex-end" }}>PTS</div>
+      </div>
+
+      {rows.map((r) => {
+        const medal = r.position <= 3 ? MEDAL[r.position - 1] : null;
+        return (
+          <div key={r.position} style={{ display: "flex", alignItems: "center", height: ROW, borderBottom: `1px solid ${COLORS.line}` }}>
+            <div style={{ width: 64, display: "flex" }}>
+              {medal ? (
+                <div style={{ width: 40, height: 40, borderRadius: 20, background: medal, color: "#18181b", fontSize: 22, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{r.position}</div>
+              ) : (
+                <div style={{ width: 40, display: "flex", justifyContent: "center", fontSize: 24, color: COLORS.muted, fontWeight: 700 }}>{r.position}</div>
+              )}
+            </div>
+            <div style={{ flex: 1, display: "flex", fontSize: 34, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", paddingRight: 16 }}>{r.name}</div>
+            <div style={{ display: "flex", gap: SQUARE_GAP, marginRight: 28 }}>
+              {DAYS.map((d) => {
+                const g = r.days[d]?.grade;
+                return <div key={d} style={{ width: SQUARE, height: SQUARE, borderRadius: 5, background: g ? COLORS[g] : COLORS.empty, display: "flex" }} />;
+              })}
+            </div>
+            <div style={{ width: 80, display: "flex", justifyContent: "flex-end", fontSize: 36, fontWeight: 700 }}>{r.points}</div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 export async function boardImage(board: Board, page: number): Promise<ImageResponse> {
   const pages = pageCount(board);
   const p = Math.min(Math.max(page, 0), pages - 1);
   const rows = board.rows.slice(p * PER_PAGE, p * PER_PAGE + PER_PAGE);
+  const left = rows.slice(0, PER_COLUMN);
+  const right = rows.slice(PER_COLUMN);
+
   const title = board.view === "ad" ? "Alliance Duel ranking" : "Weekly ranking";
   const subtitle = `${board.label}  ·  ${board.view === "ad" ? "AD only" : "AD + Cheese + Elixir"}`;
   const footer = `${board.rows.length} members  ·  page ${p + 1} of ${pages}  ·  ties listed alphabetically`;
 
-  const height = 40 + 130 + 44 + Math.max(rows.length, 1) * ROW + 64;
-  const allText = [title, subtitle, footer, "#PLAYERPOINTSABCXnot logged0123456789 ", ...DAYS.map((d) => DAY_NAMES[d].slice(0, 3).toUpperCase()), ...rows.map((r) => r.name)].join("");
+  const height = 6 + 40 + 64 + 40 + 36 + 34 + Math.max(left.length, 1) * ROW + 56;
+  const allText = [title, subtitle, footer, "#PLAYERPTSMTWFSABCXnot logged0123456789 ", ...rows.map((r) => r.name)].join("");
   const fonts = await boardFonts(allText);
+  const families = [...new Set(fonts.map((f) => f.name))].join(", ");
 
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: COLORS.bg, color: COLORS.text, fontFamily: fonts.map((f) => f.name).filter((n, i, a) => a.indexOf(n) === i).join(", ") || undefined }}>
+      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: COLORS.bg, color: COLORS.text, fontFamily: families || undefined }}>
         <div style={{ height: 6, background: COLORS.accent, display: "flex" }} />
-        <div style={{ display: "flex", flexDirection: "column", padding: "34px 40px 0" }}>
-          <div style={{ fontSize: 44, fontWeight: 700, display: "flex" }}>{title}</div>
-          <div style={{ fontSize: 22, color: COLORS.muted, marginTop: 6, display: "flex" }}>{subtitle}</div>
-
-          {/* Column headers */}
-          <div style={{ display: "flex", alignItems: "center", marginTop: 28, paddingBottom: 10, borderBottom: `1px solid ${COLORS.line}`, fontSize: 15, color: COLORS.muted, letterSpacing: 1 }}>
-            <div style={{ width: 60, display: "flex" }}>#</div>
-            <div style={{ flex: 1, display: "flex" }}>PLAYER</div>
-            <div style={{ display: "flex", gap: 8, marginRight: 40 }}>
-              {DAYS.map((d) => <div key={d} style={{ width: 42, display: "flex", justifyContent: "center" }}>{DAY_NAMES[d].slice(0, 3).toUpperCase()}</div>)}
-            </div>
-            <div style={{ width: 90, display: "flex", justifyContent: "flex-end" }}>POINTS</div>
+        <div style={{ display: "flex", flexDirection: "column", padding: `40px ${PAD}px 0` }}>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 24 }}>
+            <div style={{ fontSize: 56, fontWeight: 700, display: "flex" }}>{title}</div>
+            <div style={{ fontSize: 28, color: COLORS.muted, display: "flex" }}>{subtitle}</div>
           </div>
 
-          {rows.length === 0 && <div style={{ display: "flex", height: ROW, alignItems: "center", fontSize: 24, color: COLORS.muted }}>Nothing logged yet.</div>}
-
-          {rows.map((r) => {
-            const medal = r.position <= 3 ? MEDAL[r.position - 1] : null;
-            return (
-              <div key={r.position} style={{ display: "flex", alignItems: "center", height: ROW, borderBottom: `1px solid ${COLORS.line}` }}>
-                <div style={{ width: 60, display: "flex" }}>
-                  {medal ? (
-                    <div style={{ width: 32, height: 32, borderRadius: 16, background: medal, color: "#18181b", fontSize: 18, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{r.position}</div>
-                  ) : (
-                    <div style={{ width: 32, display: "flex", justifyContent: "center", fontSize: 20, color: COLORS.muted, fontWeight: 700 }}>{r.position}</div>
-                  )}
-                </div>
-                <div style={{ flex: 1, display: "flex", fontSize: 26, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", paddingRight: 16 }}>{r.name}</div>
-                <div style={{ display: "flex", gap: 8, marginRight: 40 }}>
-                  {DAYS.map((d) => {
-                    const g = r.days[d]?.grade;
-                    return (
-                      <div key={d} style={{ width: 42, display: "flex", justifyContent: "center" }}>
-                        <div style={{ width: 24, height: 24, borderRadius: 5, background: g ? COLORS[g] : COLORS.empty, display: "flex" }} />
-                      </div>
-                    );
-                  })}
-                </div>
-                <div style={{ width: 90, display: "flex", justifyContent: "flex-end", fontSize: 28, fontWeight: 700 }}>{r.points}</div>
-              </div>
-            );
-          })}
+          {rows.length === 0 ? (
+            <div style={{ display: "flex", height: ROW, marginTop: 36, alignItems: "center", fontSize: 30, color: COLORS.muted }}>Nothing logged yet.</div>
+          ) : (
+            <div style={{ display: "flex", marginTop: 36 }}>
+              <Column rows={left} />
+              <div style={{ width: GAP, display: "flex" }} />
+              {right.length > 0 ? <Column rows={right} /> : <div style={{ width: COL_WIDTH, display: "flex" }} />}
+            </div>
+          )}
 
           {/* Footer: legend + counts */}
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 26, fontSize: 16, color: COLORS.muted }}>
-            <div style={{ display: "flex", gap: 18, alignItems: "center" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 28, fontSize: 22, color: COLORS.muted }}>
+            <div style={{ display: "flex", gap: 22, alignItems: "center" }}>
               {(["A", "B", "C", "X"] as const).map((g) => (
-                <div key={g} style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                  <div style={{ width: 16, height: 16, borderRadius: 4, background: COLORS[g], display: "flex" }} />{g}
+                <div key={g} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <div style={{ width: 20, height: 20, borderRadius: 4, background: COLORS[g], display: "flex" }} />{g}
                 </div>
               ))}
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <div style={{ width: 16, height: 16, borderRadius: 4, background: COLORS.empty, display: "flex" }} />not logged
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <div style={{ width: 20, height: 20, borderRadius: 4, background: COLORS.empty, display: "flex" }} />not logged
               </div>
             </div>
             <div style={{ display: "flex" }}>{footer}</div>

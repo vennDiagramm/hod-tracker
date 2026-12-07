@@ -13,12 +13,11 @@ import { db } from "./firebase";
 import { getWeekData } from "./events";
 import { getBoard } from "./board";
 import { pageCount } from "./boardImage";
-import { row, text, container, type V2 } from "./discord";
+import { row, text, type V2 } from "./discord";
 import { siteUrl } from "./scan/token";
 import { currentWeek, shiftWeeks, weekId, weekNumber } from "./time";
 import type { Mode } from "./standings";
 
-const CARD_COLOR = 0x5865f2;
 const boards = () => db.collection("liveBoards");
 
 /** This week if anything has been saved for it yet, otherwise last week. */
@@ -47,8 +46,9 @@ export async function boardMessage(opts: { live: boolean; mode: Mode; week: stri
   const web = `${base}/leaderboard?week=${week}${view}`;
   const id = (p: number) => `bd:${opts.live ? "live" : "post"}:${opts.mode}:${opts.live ? "current" : week}:${p}`;
 
+  // The picture sits outside the colored frame so Discord shows it at full width.
   return {
-    components: [container(CARD_COLOR, [
+    components: [
       { type: 12, items: [{ media: { url: image }, description: `${board.label} leaderboard, page ${page + 1}` }] }, // 12 = media gallery
       text(`-# ${opts.live ? "Live board · " : ""}Updated <t:${Math.floor(now / 1000)}:R>`),
       row(
@@ -57,7 +57,7 @@ export async function boardMessage(opts: { live: boolean; mode: Mode; week: stri
         { type: 2, style: 2, label: "Next ▶", custom_id: id(page + 1), disabled: page >= pages - 1 },
         { type: 2, style: 5, label: "Web", url: web }, // 5 = link button
       ),
-    ])],
+    ],
   };
 }
 
