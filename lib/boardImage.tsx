@@ -37,6 +37,23 @@ const DAY_LETTER = ["M", "T", "W", "T", "F", "S"];
 
 const ASCII = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join("");
 
+// Pictures already drawn by this server, by their exact address (which includes the
+// scores' fingerprint). Flipping back to a page on the same server is instant.
+const drawn = new Map<string, ArrayBuffer>();
+
+/** Like boardImage, but reuses a picture this server already drew for the same key. */
+export async function boardImageCached(key: string, board: Board, page: number): Promise<Response> {
+  let png = drawn.get(key);
+  if (!png) {
+    png = await (await boardImage(board, page)).arrayBuffer();
+    if (drawn.size > 60) drawn.clear();
+    drawn.set(key, png);
+  }
+  return new Response(png, {
+    headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=31536000, s-maxage=31536000, immutable" },
+  });
+}
+
 export const pageCount = (board: Board) => Math.max(1, Math.ceil(board.rows.length / PER_PAGE));
 
 function Column({ rows }: { rows: BoardRow[] }) {

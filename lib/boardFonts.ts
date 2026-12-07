@@ -8,14 +8,16 @@
 type Font = { name: string; data: ArrayBuffer; weight: 400 | 700; style: "normal" };
 
 // Order matters: a character is drawn with the first font that has it.
-const FAMILIES: { family: string; weights: (400 | 700)[] }[] = [
-  { family: "Noto Sans", weights: [400, 700] },          // Latin, Cyrillic, Greek
-  { family: "Noto Sans JP", weights: [400, 700] },       // Japanese
-  { family: "Noto Sans KR", weights: [400] },            // Korean
-  { family: "Noto Sans SC", weights: [400] },            // Chinese
-  { family: "Noto Sans Math", weights: [400] },          // 𝔍𝔰𝔥𝔱𝔞𝔯, 𝓐, 𝐁 style letters
-  { family: "Noto Sans Symbols", weights: [400] },
-  { family: "Noto Sans Symbols 2", weights: [400] },
+// "needed" says which characters make a font worth loading: every font loaded costs
+// drawing time, so a page with only plain names loads just Noto Sans.
+const FAMILIES: { family: string; weights: (400 | 700)[]; needed: RegExp }[] = [
+  { family: "Noto Sans", weights: [400, 700], needed: /./u },                                     // Latin, Cyrillic, Greek
+  { family: "Noto Sans JP", weights: [400], needed: /[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/u }, // Japanese
+  { family: "Noto Sans KR", weights: [400], needed: /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/u },  // Korean
+  { family: "Noto Sans SC", weights: [400], needed: /[\u3400-\u9fff]/u },                         // Chinese
+  { family: "Noto Sans Math", weights: [400], needed: /[\u{1d400}-\u{1d7ff}\u2100-\u214f]/u },   // 𝔍𝔰𝔥𝔱𝔞𝔯, 𝓐, 𝐁 style letters
+  { family: "Noto Sans Symbols", weights: [400], needed: /[\u2190-\u23ff\u2460-\u27bf]/u },
+  { family: "Noto Sans Symbols 2", weights: [400], needed: /[\u2b00-\u2bff\u{1f000}-\u{1faff}]/u },
 ];
 
 const cache = new Map<string, Promise<ArrayBuffer | null>>();
@@ -36,7 +38,7 @@ async function fetchFont(family: string, weight: number, text: string): Promise<
 export async function boardFonts(text: string): Promise<Font[]> {
   const chars = [...new Set(text)].sort().join("");
   if (cache.size > 200) cache.clear(); // keep memory small on a long-lived server
-  const jobs = FAMILIES.flatMap(({ family, weights }) =>
+  const jobs = FAMILIES.filter((f) => f.needed.test(chars)).flatMap(({ family, weights }) =>
     weights.map(async (weight) => {
       const key = `${family}|${weight}|${chars}`;
       if (!cache.has(key)) cache.set(key, fetchFont(family, weight, chars));

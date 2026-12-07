@@ -3,7 +3,7 @@
  * Admin access bypasses security rules, so only import this in server code.
  */
 import { initializeApp, getApps, cert } from "firebase-admin/app";
-import { getFirestore } from "firebase-admin/firestore";
+import { getFirestore, initializeFirestore, type Firestore } from "firebase-admin/firestore";
 
 // Reuse the existing app if one is already running (hot reload creates duplicates otherwise).
 const app =
@@ -17,5 +17,16 @@ const app =
     }),
   });
 
+// preferRest: talk to Firestore over plain HTTPS instead of gRPC. A fresh server is
+// ready much sooner (gRPC loads a lot on its first request), which makes the bot's
+// first reply after a quiet spell noticeably faster. Reads and writes work the same.
+function connect(): Firestore {
+  try {
+    return initializeFirestore(app, { preferRest: true });
+  } catch {
+    return getFirestore(app); // already set up (hot reload in development)
+  }
+}
+
 // Export the Firestore database connection for use in server code.
-export const db = getFirestore(app);
+export const db = connect();

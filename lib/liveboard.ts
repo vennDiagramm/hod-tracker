@@ -33,7 +33,7 @@ export async function boardWeek(): Promise<string> {
 }
 
 /** The Discord message: the picture, "updated" time, and ◀ ▶ / web buttons. */
-export async function boardMessage(opts: { live: boolean; mode: Mode; week: string | null; page: number }): Promise<V2 & { warm: () => Promise<void> }> {
+export async function boardMessage(opts: { live: boolean; mode: Mode; week: string | null; page: number }): Promise<V2> {
   const week = opts.week ?? (await boardWeek());
   const board = await getBoard(week, opts.mode);
   const pages = pageCount(board);
@@ -53,8 +53,6 @@ export async function boardMessage(opts: { live: boolean; mode: Mode; week: stri
 
   // The picture sits outside the colored frame so Discord shows it at full width.
   return {
-    // Draws the other pages so the next flip is already in the cache. Run it after replying.
-    warm: () => warm(Array.from({ length: pages }, (_, p) => p).filter((p) => p !== page).map(imageUrl)),
     components: [
       { type: 12, items: [{ media: { url: image }, description: `${board.label} leaderboard, page ${page + 1}` }] }, // 12 = media gallery
       // When the scores last changed (not when this picture was made), so flipping pages doesn't reset it.
@@ -67,11 +65,6 @@ export async function boardMessage(opts: { live: boolean; mode: Mode; week: stri
       ),
     ],
   };
-}
-
-/** Requests pictures through the public address so Vercel's CDN keeps them. Never throws. */
-async function warm(urls: string[]) {
-  await Promise.all(urls.map((u) => fetch(u).then((r) => r.arrayBuffer()).catch(() => null)));
 }
 
 // ---- Live boards ------------------------------------------------------------------
@@ -105,7 +98,6 @@ export async function refreshLiveBoards(): Promise<void> {
     await Promise.all(snap.docs.map(async (doc) => {
       const b = doc.data() as LiveBoard;
       const msg = await boardMessage({ live: true, mode: b.mode, week: null, page: b.page ?? 0 });
-      const warming = msg.warm(); // new scores: draw every page now, while the edit goes out
       const res = await fetch(`https://discord.com/api/v10/channels/${b.channelId}/messages/${b.messageId}`, {
         method: "PATCH",
         headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" },
@@ -113,7 +105,6 @@ export async function refreshLiveBoards(): Promise<void> {
       });
       if (res.status === 404) await doc.ref.delete(); // the message was deleted: stop updating it
       else if (!res.ok) console.error("refreshLiveBoards", b.channelId, res.status, await res.text());
-      await warming;
     }));
   } catch (err) {
     console.error("refreshLiveBoards", err);
