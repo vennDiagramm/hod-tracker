@@ -42,7 +42,7 @@ export function handleHelp(interaction: any) {
 
   let site = "";
   try {
-    site = `\n-# 🌐 Full leaderboard: ${siteUrl()}/leaderboard`;
+    site = `\n-# 🌐 Website: ${siteUrl()}`;
   } catch { /* no site address set */ }
 
   const sections: object[] = [text(`**For everyone**\n${list(EVERYONE)}${site}`)];
