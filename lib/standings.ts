@@ -42,7 +42,8 @@ export async function weekStandings(week: string, includeAllActive: boolean, mod
       data.cells[m.id] || data.cheese[m.id] || data.elixir[m.id] || (includeAllActive && m.active))
     .map((m) => {
       const cells = data.cells[m.id] ?? {};
-      const ad = DAYS.reduce((sum, d) => sum + (cells[d] ? gradeOf(cells[d]!.tier).points : 0), 0);
+      const ad = DAYS.reduce((sum, d) => sum + (cells[d] ? gradeOf(cells[d]!.tier).points : 0), 0)
+        + (data.adAdjust[m.id] ?? 0); // leader's correction, if any
       const cheeseMarks = data.cheese[m.id] ?? {};
       const cheese = cheesePoints(cheeseMarks);
       const state = elixirState(data.elixir[m.id], settled);
