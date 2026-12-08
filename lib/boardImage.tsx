@@ -61,17 +61,26 @@ export const pageCount = (board: Board) => Math.max(1, Math.ceil(board.rows.leng
 /** places: also put 1 / 2 / 3 (each day's top AD scores) on the squares outside the AD view (live board). */
 function Column({ rows, view, places }: { rows: BoardRow[]; view: Mode; places: boolean }) {
   const scoreView = view === "score";
-  const valueWidth = scoreView ? 120 : 80;
+  const dpView = view === "dp"; // Dragon Points: earned and spent instead of day squares
+  const valueWidth = scoreView ? 120 : dpView ? 100 : 80;
+  const middle = SQUARE * 6 + SQUARE_GAP * 5; // width of the six day squares
   return (
     <div style={{ width: COL_WIDTH, flexShrink: 0, display: "flex", flexDirection: "column" }}>
       {/* Column headers */}
       <div style={{ display: "flex", alignItems: "center", paddingBottom: 10, borderBottom: `2px solid ${COLORS.line}`, fontSize: 18, color: COLORS.muted, letterSpacing: 1 }}>
         <div style={{ width: 64, display: "flex" }}>#</div>
         <div style={{ flex: 1, display: "flex" }}>PLAYER</div>
-        <div style={{ display: "flex", gap: SQUARE_GAP, marginRight: 28 }}>
-          {DAY_LETTER.map((l, i) => <div key={i} style={{ width: SQUARE, display: "flex", justifyContent: "center" }}>{l}</div>)}
-        </div>
-        <div style={{ width: valueWidth, display: "flex", justifyContent: "flex-end" }}>{scoreView ? "SCORE" : "PTS"}</div>
+        {dpView ? (
+          <div style={{ width: middle, display: "flex", marginRight: 28 }}>
+            <div style={{ flex: 1, display: "flex", justifyContent: "flex-end" }}>EARNED</div>
+            <div style={{ flex: 1, display: "flex", justifyContent: "flex-end" }}>SPENT</div>
+          </div>
+        ) : (
+          <div style={{ display: "flex", gap: SQUARE_GAP, marginRight: 28 }}>
+            {DAY_LETTER.map((l, i) => <div key={i} style={{ width: SQUARE, display: "flex", justifyContent: "center" }}>{l}</div>)}
+          </div>
+        )}
+        <div style={{ width: valueWidth, display: "flex", justifyContent: "flex-end" }}>{scoreView ? "SCORE" : dpView ? "DP" : "PTS"}</div>
       </div>
 
       {rows.map((r) => {
@@ -86,6 +95,12 @@ function Column({ rows, view, places }: { rows: BoardRow[]; view: Mode; places: 
               )}
             </div>
             <div style={{ flex: 1, display: "flex", fontSize: 34, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", paddingRight: 16 }}>{r.name}</div>
+            {dpView ? (
+              <div style={{ width: middle, display: "flex", marginRight: 28, fontSize: 24, color: COLORS.muted }}>
+                <div style={{ flex: 1, display: "flex", justifyContent: "flex-end" }}>{r.earned}</div>
+                <div style={{ flex: 1, display: "flex", justifyContent: "flex-end" }}>{r.spent ? `−${r.spent}` : "–"}</div>
+              </div>
+            ) : (
             <div style={{ display: "flex", gap: SQUARE_GAP, marginRight: 28 }}>
               {DAYS.map((d) => {
                 const g = r.days[d]?.grade;
@@ -100,6 +115,7 @@ function Column({ rows, view, places }: { rows: BoardRow[]; view: Mode; places: 
                 );
               })}
             </div>
+            )}
             <div style={{ width: valueWidth, display: "flex", justifyContent: "flex-end", fontSize: scoreView ? 32 : 36, fontWeight: 700 }}>{scoreView ? shortAmount(r.score) : r.points}</div>
           </div>
         );
@@ -115,8 +131,12 @@ export async function boardImage(board: Board, page: number, places = false): Pr
   const left = rows.slice(0, PER_COLUMN);
   const right = rows.slice(PER_COLUMN);
 
-  const title = board.view === "ad" ? "Alliance Duel ranking" : board.view === "score" ? "Alliance Duel score" : "Weekly ranking";
-  const subtitle = `${board.label}  ·  ${board.view === "ad" ? "AD grade points" : board.view === "score" ? "in-game points, week total" : "AD + Cheese + Elixir"}`;
+  const title = board.view === "ad" ? "Alliance Duel ranking" : board.view === "score" ? "Alliance Duel score" : board.view === "dp" ? "Dragon Points" : "Weekly ranking";
+  const subtitle = `${board.label}  ·  ${
+    board.view === "ad" ? "AD grade points"
+    : board.view === "score" ? "in-game points, week total"
+    : board.view === "dp" ? "balance = earned − seats bought"
+    : "AD + Cheese + Elixir + KvK + bonus"}`;
   const footer = `${board.rows.length} members  ·  page ${p + 1} of ${pages}  ·  ties listed alphabetically`;
 
   const height = 6 + 40 + 64 + 40 + 36 + 34 + Math.max(left.length, 1) * ROW + 56;
@@ -147,6 +167,9 @@ export async function boardImage(board: Board, page: number, places = false): Pr
 
           {/* Footer: legend + counts */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 28, fontSize: 22, color: COLORS.muted }}>
+            {board.view === "dp" ? (
+              <div style={{ display: "flex" }}>Earned = every week&apos;s total since Week 1  ·  spent = VIP and driver seats</div>
+            ) : (
             <div style={{ display: "flex", gap: 22, alignItems: "center" }}>
               {(["A", "B", "C", "X"] as const).map((g) => (
                 <div key={g} style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -159,6 +182,7 @@ export async function boardImage(board: Board, page: number, places = false): Pr
               {board.view === "score" && <div style={{ display: "flex" }}>1 2 3 = top scores that day  ·  ? = no score (0)</div>}
               {board.view !== "score" && places && <div style={{ display: "flex" }}>1 2 3 = top AD scores that day</div>}
             </div>
+            )}
             <div style={{ display: "flex" }}>{footer}</div>
           </div>
         </div>

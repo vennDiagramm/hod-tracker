@@ -13,6 +13,8 @@ import { after } from "next/server";
 import { handleCheese, handleElixir, handleEventAutocomplete } from "@/lib/commands/events";
 import { handleScan } from "@/lib/commands/scan";
 import { handleRosterListButton } from "@/lib/commands/rosterList";
+import { handleKvk, handleKvkForm } from "@/lib/commands/kvk";
+import { handleBonus } from "@/lib/commands/bonus";
 
 // Run this function in Singapore, next to the Firestore database.
 export const preferredRegion = "sin1";
@@ -42,7 +44,7 @@ export async function POST(req: Request) {
 
   // 3. Autocomplete: suggestions while someone types.
   if (type === InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE) {
-    if (name === "dev") return handleRosterAutocomplete(interaction);
+    if (name === "dev" || name === "bonus") return handleRosterAutocomplete(interaction);
     if (name === "ad") return handleAdAutocomplete(interaction);
     if (name === "leaderboards") return handleLeaderboardAutocomplete(interaction);
     if (name === "cheese" || name === "elixir") return handleEventAutocomplete(interaction);
@@ -50,9 +52,9 @@ export async function POST(req: Request) {
 
   // Anything that can change scores or the roster: redraw the live boards once the reply is sent.
   const changes =
-    (type === InteractionType.APPLICATION_COMMAND && ["ad", "cheese", "dev"].includes(name ?? "")) ||
+    (type === InteractionType.APPLICATION_COMMAND && ["ad", "cheese", "dev", "bonus"].includes(name ?? "")) ||
     (type === InteractionType.MESSAGE_COMPONENT && /^(ad|roster):/.test(customId)) ||
-    (type === InteractionType.MODAL_SUBMIT && customId.startsWith("elixir:"));
+    (type === InteractionType.MODAL_SUBMIT && /^(elixir|kvk):/.test(customId));
   if (changes) after(refreshLiveBoards);
 
   // 4. Slash commands.
@@ -73,6 +75,8 @@ export async function POST(req: Request) {
     if (name === "cheese") return handleCheese(interaction);
     if (name === "elixir") return handleElixir(interaction);
     if (name === "scan") return handleScan(interaction);
+    if (name === "kvk") return handleKvk(interaction);
+    if (name === "bonus") return handleBonus(interaction);
   }
 
   // 5. Button clicks: the custom_id prefix says which feature owns the button.
@@ -88,6 +92,7 @@ export async function POST(req: Request) {
   // 6. Submitted pop-up forms.
   if (type === InteractionType.MODAL_SUBMIT) {
     if (customId.startsWith("elixir:")) return handleElixirForm(interaction);
+    if (customId.startsWith("kvk:")) return handleKvkForm(interaction);
   }
 
   // 7. Anything else.

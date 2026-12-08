@@ -2,6 +2,7 @@
  * /leaderboard: the public weekly leaderboard (anyone with the link).
  *   ?week=YYYY-MM-DD  any tracked week (default: this week)
  *   ?view=score       Alliance Duel by in-game points (default: total; old ?view=ad links show this too)
+ *   ?view=dp          Dragon Points balance since Week 1
  */
 import { Suspense } from "react";
 import type { Metadata } from "next";

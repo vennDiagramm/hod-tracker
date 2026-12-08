@@ -81,10 +81,12 @@ function Breakdown({ row, view }: { row: BoardRow; view: BoardData["view"] }) {
         })}
       </div>
 
-      <dl className="grid grid-cols-3 gap-2 text-center">
+      <dl className="grid grid-cols-3 gap-2 text-center sm:grid-cols-5">
         <div className="rounded-lg bg-zinc-100 dark:bg-zinc-800/60 p-2"><dt className="text-[11px] text-zinc-500">{view === "score" ? "AD score" : "Alliance Duel"}</dt><dd className="font-semibold tabular-nums" title={view === "score" ? formatAmount(row.score) : undefined}>{view === "score" ? shortAmount(row.score) : row.ad}</dd></div>
         <div className={`rounded-lg bg-zinc-100 dark:bg-zinc-800/60 p-2 ${view !== "total" ? "opacity-50" : ""}`}><dt className="text-[11px] text-zinc-500">Cheese</dt><dd className="font-semibold tabular-nums">{row.cheese}</dd></div>
         <div className={`rounded-lg bg-zinc-100 dark:bg-zinc-800/60 p-2 ${view !== "total" ? "opacity-50" : ""}`}><dt className="text-[11px] text-zinc-500">Elixir</dt><dd className="font-semibold tabular-nums">{row.elixir}</dd></div>
+        <div className={`rounded-lg bg-zinc-100 dark:bg-zinc-800/60 p-2 ${view !== "total" ? "opacity-50" : ""}`}><dt className="text-[11px] text-zinc-500">KvK</dt><dd className="font-semibold tabular-nums">{row.kvk}</dd></div>
+        <div className={`rounded-lg bg-zinc-100 dark:bg-zinc-800/60 p-2 ${view !== "total" ? "opacity-50" : ""}`}><dt className="text-[11px] text-zinc-500">Bonus</dt><dd className="font-semibold tabular-nums">{row.bonus}</dd></div>
       </dl>
 
       <div>
@@ -104,6 +106,18 @@ function Breakdown({ row, view }: { row: BoardRow; view: BoardData["view"] }) {
         <div className="text-[11px] text-zinc-500">Elixir Scramble</div>
         <p>{ELIXIR_TEXT[row.elixirState] ?? row.elixirState}</p>
       </div>
+
+      <div>
+        <div className="text-[11px] text-zinc-500">KvK</div>
+        <p>{row.kvk ? (row.kvkTop100 ? "Took part, top 100 (+30)" : "Took part (+20)") : "Not recorded"}</p>
+      </div>
+
+      {row.bonusReasons.length > 0 && (
+        <div>
+          <div className="text-[11px] text-zinc-500">Bonuses</div>
+          <ul className="mt-1 space-y-0.5">{row.bonusReasons.map((b, i) => <li key={i}>⭐ {b}</li>)}</ul>
+        </div>
+      )}
     </div>
   );
 }
@@ -121,6 +135,8 @@ export function WideTable({ rows, view, medals }: { rows: BoardRow[]; view: Boar
             {view === "total" && <th className="w-16 px-2 py-3 text-right">AD</th>}
             {view === "total" && <th className="w-28 px-2 py-3 text-right">Cheese</th>}
             {view === "total" && <th className="w-20 px-2 py-3 text-right">Elixir</th>}
+            {view === "total" && <th className="w-20 px-2 py-3 text-right">KvK</th>}
+            {view === "total" && <th className="w-20 px-2 py-3 text-right">Bonus</th>}
             <th className="w-24 px-4 py-3 text-right">{view === "total" ? "Total" : "Score"}</th>
           </tr>
         </thead>
@@ -155,7 +171,50 @@ export function WideTable({ rows, view, medals }: { rows: BoardRow[]; view: Boar
                     <span className="mr-1">{r.elixirState === "joined" ? "🧪" : r.elixirState === "no-show" ? "🚫" : ""}</span>{r.elixir}
                   </td>
                 )}
+                {view === "total" && (
+                  <td className="px-2 py-2 text-right tabular-nums" title={r.kvk ? (r.kvkTop100 ? "Took part, top 100" : "Took part") : undefined}>
+                    <span className="mr-1">{r.kvk ? (r.kvkTop100 ? "⚔️💯" : "⚔️") : ""}</span>{r.kvk}
+                  </td>
+                )}
+                {view === "total" && (
+                  <td className="px-2 py-2 text-right tabular-nums" title={r.bonusReasons.join("\n") || undefined}>
+                    <span className="mr-1">{r.bonus > 0 ? "⭐" : ""}</span>{r.bonus}
+                  </td>
+                )}
                 <td className="px-4 py-2 text-right text-lg font-bold tabular-nums" title={view === "score" ? formatAmount(r.points) : undefined}>{valueText(r, view)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Dragon Points: one simple table for every screen size (rank, name, earned, spent, balance). */
+function DragonTable({ rows, medals }: { rows: BoardRow[]; medals: boolean }) {
+  return (
+    <div className="overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-800">
+      <table className="w-full text-sm">
+        <thead className="bg-zinc-50 text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-900">
+          <tr>
+            <th className="w-12 px-3 py-3 text-left">#</th>
+            <th className="px-3 py-3 text-left">Player</th>
+            <th className="w-20 px-2 py-3 text-right">Earned</th>
+            <th className="w-20 px-2 py-3 text-right">Spent</th>
+            <th className="w-20 px-3 py-3 text-right">DP</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+          {rows.map((r) => {
+            const top = medals && r.position <= 3 ? r.position - 1 : -1;
+            return (
+              <tr key={r.name} className={top >= 0 ? ["bg-amber-50 dark:bg-amber-950/20", "bg-zinc-50 dark:bg-zinc-800/30", "bg-orange-50 dark:bg-orange-950/20"][top] : "bg-white dark:bg-zinc-950"}>
+                <td className="px-3 py-2 text-lg font-bold tabular-nums text-zinc-500">{top >= 0 ? MEDAL[top] : r.position}</td>
+                <td className="truncate px-3 py-2 font-medium">{r.name}</td>
+                <td className="px-2 py-2 text-right tabular-nums text-zinc-500">{r.earned}</td>
+                <td className="px-2 py-2 text-right tabular-nums text-zinc-500">{r.spent ? `−${r.spent}` : "–"}</td>
+                <td className="px-3 py-2 text-right text-lg font-bold tabular-nums">{r.points}</td>
               </tr>
             );
           })}
@@ -171,7 +230,7 @@ export default function Board({ board }: { board: BoardData }) {
   const [open, setOpen] = useState<string | null>(null);
 
   const go = (week: string, view: string) =>
-    router.push(`/leaderboard?week=${week}${view === "score" ? "&view=score" : ""}`);
+    router.push(`/leaderboard?week=${week}${view === "total" ? "" : `&view=${view}`}`);
 
   const q = query.trim().toLowerCase();
   const rows = q ? board.rows.filter((r) => r.name.toLowerCase().includes(q)) : board.rows;
@@ -185,7 +244,7 @@ export default function Board({ board }: { board: BoardData }) {
           <img src="/logo.png" alt="" width={20} height={20} className="h-5 w-5" />
           House of Dragons
         </Link>
-        <h1 className="text-2xl font-bold">{board.view === "score" ? "Alliance Duel ranking" : "Weekly ranking"}</h1>
+        <h1 className="text-2xl font-bold">{board.view === "score" ? "Alliance Duel ranking" : board.view === "dp" ? "Dragon Points" : "Weekly ranking"}</h1>
         <p className="text-sm text-zinc-500">
           {board.label}
           {board.isCurrent && <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">Live</span>}
@@ -194,15 +253,15 @@ export default function Board({ board }: { board: BoardData }) {
 
       <div className="sticky top-0 z-10 -mx-4 mb-4 space-y-2 bg-white/90 px-4 py-2 backdrop-blur dark:bg-zinc-950/90">
         <div className="flex gap-2">
-          <select aria-label="Week" className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-            value={board.week} onChange={(e) => go(e.target.value, board.view)}>
+          <select aria-label="Week" className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-transparent px-3 py-2 text-sm disabled:opacity-50 dark:border-zinc-700"
+            value={board.week} disabled={board.view === "dp"} onChange={(e) => go(e.target.value, board.view)}>
             {board.weeks.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}
           </select>
           <div className="flex rounded-lg bg-zinc-100 p-1 text-sm dark:bg-zinc-900" role="tablist" aria-label="Points">
-            {(["total", "score"] as const).map((v) => (
+            {(["total", "score", "dp"] as const).map((v) => (
               <button key={v} role="tab" aria-selected={board.view === v} onClick={() => go(board.week, v)}
                 className={`rounded-md px-3 py-1 ${board.view === v ? "bg-white font-medium shadow-sm dark:bg-zinc-800" : "text-zinc-500"}`}>
-                {v === "total" ? "Total" : "AD"}
+                {v === "total" ? "Total" : v === "score" ? "AD" : "DP"}
               </button>
             ))}
           </div>
@@ -214,9 +273,10 @@ export default function Board({ board }: { board: BoardData }) {
       {board.rows.length === 0 && <p className="text-zinc-500">Nothing logged for this week yet.</p>}
       {board.rows.length > 0 && rows.length === 0 && <p className="text-zinc-500">No one matches “{query}”.</p>}
 
-      {rows.length > 0 && <WideTable rows={rows} view={board.view} medals={!q} />}
+      {rows.length > 0 && board.view === "dp" && <DragonTable rows={rows} medals={!q} />}
+      {rows.length > 0 && board.view !== "dp" && <WideTable rows={rows} view={board.view} medals={!q} />}
 
-      <ol className="space-y-2 lg:hidden">
+      <ol className={`space-y-2 lg:hidden ${board.view === "dp" ? "hidden" : ""}`}>
         {rows.map((row) => {
           const top = row.position <= 3 && !q ? row.position - 1 : -1;
           const isOpen = open === row.name;
@@ -235,6 +295,8 @@ export default function Board({ board }: { board: BoardData }) {
                       <span className="text-xs">
                         {"🧀".repeat(row.cheeseRuns.length)}
                         {row.elixirState === "joined" ? "🧪" : row.elixirState === "no-show" ? "🚫" : ""}
+                        {row.kvk ? "⚔️" : ""}
+                        {row.bonus > 0 ? "⭐" : ""}
                       </span>
                     )}
                   </span>
@@ -251,12 +313,13 @@ export default function Board({ board }: { board: BoardData }) {
       </ol>
 
       <footer className="mt-6 space-y-1 text-xs text-zinc-500">
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {board.view === "dp" && <p>Dragon Points = every week&apos;s total since Week 1, minus VIP and driver seats bought.</p>}
+        <p className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${board.view === "dp" ? "hidden" : ""}`}>
           {(["A", "B", "C", "X"] as const).map((g) => (
             <span key={g} className="inline-flex items-center gap-1"><span className={`h-3 w-3 rounded-[3px] ${GRADE_STYLE[g]}`} /> {g}</span>
           ))}
           <span className="inline-flex items-center gap-1"><span className={`h-3 w-3 rounded-[3px] ${EMPTY}`} /> not logged</span>
-          <span>🧀 cheese run</span><span>🧪 elixir</span><span>🚫 no-show</span>
+          <span>🧀 cheese run</span><span>🧪 elixir</span><span>🚫 no-show</span><span>⚔️ KvK</span><span>💯 top 100</span><span>⭐ bonus</span>
         </p>
         <p>{board.rows.length} members · {logged} with points · ties listed alphabetically<span className="lg:hidden"> · tap a name for details</span></p>
         {board.view === "score" && <p>AD ranks by in-game points, week total · 1 / 2 / 3 on a day = that day&apos;s top three scores</p>}

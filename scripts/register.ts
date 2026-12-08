@@ -14,6 +14,7 @@ const pointsOption = {
   choices: [
     { name: "Total: AD + Cheese + Elixir", value: "total" },
     { name: "AD: in-game points, week total", value: "score" },
+    { name: "Dragon Points: balance since Week 1", value: "dp" },
   ],
 };
 
@@ -73,6 +74,39 @@ const elixirCommand = {
   ],
 };
 
+const memberPick = { type: 3, name: "member", description: "Start typing a name", required: true, autocomplete: true };
+const itemOption = {
+  type: 3, name: "item", description: "Which seat", required: true,
+  choices: [{ name: "VIP seat", value: "vip" }, { name: "Driver seat", value: "driver" }],
+};
+
+const kvkCommand = {
+  name: "kvk",
+  description: "KvK points: +20 took part, +10 more for top 100 (leadership)",
+  options: [
+    { type: 1, name: "record", description: "Form: mark many members as Took part / Top 100 (or remove)" },
+    { type: 1, name: "list", description: "Who has KvK points", options: [eventWeekOption] },
+  ],
+};
+
+const bonusCommand = {
+  name: "bonus",
+  description: "Bonus Dragon Points with a reason (leadership)",
+  options: [
+    {
+      type: 1, name: "give", description: "Give a member bonus points this week (e.g. +10 most votes)",
+      options: [
+        memberPick,
+        { type: 4, name: "points", description: "e.g. 10 (or -5 for a deduction)", required: true, min_value: -50, max_value: 50 },
+        { type: 3, name: "reason", description: "e.g. most votes, good behaviour", max_length: 80 },
+        eventWeekOption,
+      ],
+    },
+    { type: 1, name: "undo", description: "Remove a member's latest bonus", options: [memberPick, eventWeekOption] },
+    { type: 1, name: "list", description: "Bonuses given", options: [eventWeekOption] },
+  ],
+};
+
 const commands = [
   { name: "help", description: "The commands you can use" },
   { name: "grade", description: "How points work: AD grades, Cheese Trap, Elixir Scramble" },
@@ -115,6 +149,13 @@ const commands = [
           type: 11, name: `picture${i + 1}`, description: i === 0 ? "e.g. ad-mon.png" : "Another picture", required: i === 0, // 11 = ATTACHMENT
         })),
       },
+      {
+        type: 1, name: "price", description: "Set a caravan seat's price in Dragon Points",
+        options: [itemOption, { type: 4, name: "cost", description: "Price in DP", required: true, min_value: 1 }],
+      },
+      { type: 1, name: "buy", description: "A member buys a seat (refused if they can't afford it)", options: [memberPick, itemOption] },
+      { type: 1, name: "unbuy", description: "Take back a member's latest purchase", options: [memberPick] },
+      { type: 1, name: "balance", description: "A member's Dragon Points: earned, spent, balance", options: [memberPick] },
     ],
   },
   {
@@ -153,7 +194,9 @@ const commands = [
   leaderboardCardCommand,
   cheeseCommand,
   elixirCommand,
-  { name: "scan", description: "Upload AD and Cheese Trap screenshots (leadership)" },
+  kvkCommand,
+  bonusCommand,
+  { name: "scan", description: "Upload AD, Cheese Trap and KvK top 100 screenshots (leadership)" },
 ];
 
 /*

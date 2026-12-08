@@ -48,10 +48,10 @@ export async function boardMessage(opts: { live: boolean; mode: Mode; week: stri
   const v = createHash("sha1").update(JSON.stringify([board.label, board.view, board.rows])).digest("base64url").slice(0, 12);
 
   // Live boards also mark each day's top 3 AD scores (1 / 2 / 3) on the squares.
-  const imageUrl = (p: number) => `${base}/api/board/image?week=${week}${view}&page=${p}&v=${v}${opts.live ? "&places=1" : ""}`;
+  const imageUrl = (p: number) => `${base}/api/board/image?week=${week}${view}&page=${p}&v=${v}${opts.live && opts.mode !== "dp" ? "&places=1" : ""}`;
   const image = imageUrl(page);
-  // The website has Total and AD (in-game score).
-  const web = `${base}/leaderboard?week=${week}${opts.mode === "total" ? "" : "&view=score"}`;
+  // The website has the same views: Total, AD (in-game score) and Dragon Points.
+  const web = `${base}/leaderboard?week=${week}${view}`;
   const id = (p: number) => `bd:${opts.live ? "live" : "post"}:${opts.mode}:${opts.live ? "current" : week}:${p}`;
 
   // The picture sits outside the colored frame so Discord shows it at full width.
@@ -59,7 +59,7 @@ export async function boardMessage(opts: { live: boolean; mode: Mode; week: stri
     components: [
       { type: 12, items: [{ media: { url: image }, description: `${board.label} leaderboard, page ${page + 1}` }] }, // 12 = media gallery
       // When the scores last changed (not when this picture was made), so flipping pages doesn't reset it.
-      text(`-# ${opts.live ? "Live board · " : ""}${board.updatedAt ? `Scores updated <t:${Math.floor(board.updatedAt / 1000)}:R>` : board.label}`),
+      text(`-# ${opts.live ? "Live board · " : ""}${board.updatedAt ? `${opts.mode === "dp" ? "Points" : "Scores"} updated <t:${Math.floor(board.updatedAt / 1000)}:R>` : board.label}`),
       row(
         { type: 2, style: 2, label: "◀ Prev", custom_id: id(page - 1), disabled: page === 0 },
         { type: 2, style: 2, label: `${page + 1} / ${pages}`, custom_id: `${id(page)}:noop`, disabled: true },

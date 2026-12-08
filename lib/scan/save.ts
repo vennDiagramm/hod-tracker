@@ -23,6 +23,7 @@ export type CheeseInput = {
 };
 
 export type SaveResult = {
+  kvkTop100: number;         // members marked top 100 in KvK
   adSaved: number;
   adReplaced: number;        // entries that already had a different value
   cheeseRuns: { run: number; saved: number; maxCount: number; isNew: boolean }[];
@@ -37,7 +38,7 @@ export async function getLevelMax(): Promise<Record<string, number>> {
 
 const isWholeNumber = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
 
-export async function saveScan(week: string, by: string, ad: AdInput[], cheese: CheeseInput[]): Promise<SaveResult> {
+export async function saveScan(week: string, by: string, ad: AdInput[], cheese: CheeseInput[], kvk: string[] = []): Promise<SaveResult> {
   const known = new Set((await listMembers(true)).map((m) => m.id));
   const before = await getWeekData(week);
   const loggedBy = `${by} (scan)`;
@@ -140,5 +141,14 @@ export async function saveScan(week: string, by: string, ad: AdInput[], cheese: 
     await settingsDoc().set({ levelMax: levelMaxUpdates, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   }
 
-  return { adSaved: entries.length, adReplaced, cheeseRuns };
+  // ---- KvK top 100: took part + top 100 ----
+  const kvkIds = [...new Set(kvk.filter((id) => typeof id === "string" && known.has(id)))];
+  if (kvkIds.length) {
+    await weekDoc(week).set({
+      kvk: Object.fromEntries(kvkIds.map((id) => [id, { joined: true, top100: true }])),
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+  }
+
+  return { adSaved: entries.length, adReplaced, cheeseRuns, kvkTop100: kvkIds.length };
 }

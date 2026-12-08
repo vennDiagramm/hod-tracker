@@ -9,12 +9,12 @@
  */
 import { DAYS, type Day } from "../time";
 
-export type ScanKind = "ad" | "cheese";
+export type ScanKind = "ad" | "cheese" | "kvk";
 
 /** What one screenshot showed. */
 export type ScreenReading = {
   image: number;                 // 0-based position in the batch that was sent
-  screen: "ad_daily" | "ad_weekly" | "cheese" | "other";
+  screen: "ad_daily" | "ad_weekly" | "cheese" | "kvk" | "other";
   day: Day | null;               // AD: the selected day tab; null if not visible
   rows: { name: string; value: string }[]; // value exactly as shown: "14,894,975", "40.6B"
 };
@@ -51,6 +51,15 @@ These are screenshots of the "Reward Details" screen for the Cheese Trap event i
 - value: the player's damage amount. Ignore the small number badge in the corner of a row; it is not the damage.
 - The large reward summary at the top (phase, progress bar, items) is not a player row.`;
 
+const KVK_RULES = `
+These are screenshots of a KvK (server versus server) personal ranking list in a mobile game. Each player row shows a rank, a name (sometimes with an alliance tag in brackets such as "[HoD]") and a points amount.
+- screen: "kvk" if it is a player ranking list, otherwise "other".
+- day: always "none".
+- name: the player's name WITHOUT the alliance tag in brackets.
+- value: the player's points amount.`;
+
+const RULES: Record<ScanKind, string> = { ad: AD_RULES, cheese: CHEESE_RULES, kvk: KVK_RULES };
+
 // ---- Gemini ------------------------------------------------------------------------
 
 const RESPONSE_SCHEMA = {
@@ -62,7 +71,7 @@ const RESPONSE_SCHEMA = {
         type: "OBJECT",
         properties: {
           image: { type: "INTEGER" },
-          screen: { type: "STRING", enum: ["ad_daily", "ad_weekly", "cheese", "other"] },
+          screen: { type: "STRING", enum: ["ad_daily", "ad_weekly", "cheese", "kvk", "other"] },
           day: { type: "STRING", enum: [...DAYS, "none"] },
           rows: {
             type: "ARRAY",
@@ -106,7 +115,7 @@ async function readWithGemini(kind: ScanKind, images: Image[]): Promise<ScreenRe
     process.env.GEMINI_FALLBACK_MODEL ?? "gemini-flash-lite-latest",
   ];
 
-  const parts: object[] = [{ text: (kind === "ad" ? AD_RULES : CHEESE_RULES) + COMMON_RULES }];
+  const parts: object[] = [{ text: RULES[kind] + COMMON_RULES }];
   images.forEach((img, i) => {
     parts.push({ text: `Image ${i + 1}:` });
     parts.push({ inline_data: { mime_type: img.mime, data: img.base64 } });
@@ -141,7 +150,7 @@ export function toReadings(json: string, imageCount: number): ScreenReading[] {
     const image = Number(s?.image) - 1;
     if (!Number.isInteger(image) || image < 0 || image >= imageCount) continue;
     const day = (DAYS as readonly string[]).includes(s?.day) ? (s.day as Day) : null;
-    const screen = ["ad_daily", "ad_weekly", "cheese", "other"].includes(s?.screen) ? s.screen : "other";
+    const screen = ["ad_daily", "ad_weekly", "cheese", "kvk", "other"].includes(s?.screen) ? s.screen : "other";
     const rows = (Array.isArray(s?.rows) ? s.rows : [])
       .map((r: any) => ({ name: String(r?.name ?? "").trim(), value: String(r?.value ?? "").trim() }))
       .filter((r: { name: string; value: string }) => r.name && r.value);

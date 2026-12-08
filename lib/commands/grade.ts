@@ -37,7 +37,17 @@ export function handleGrade() {
         `Main excused, or Sub who didn't join → **0**`,
       ),
       divider(),
-      text(`**Weekly total** = Alliance Duel + Cheese Trap + Elixir Scramble (never below 0)\n-# See the ranking with /leaderboards`),
+      text(
+        `**🛡️ KvK**\n` +
+        `Took part → **+${POINTS.kvkJoined}**\n` +
+        `Reached the top 100 → **+${POINTS.kvkTop100}** more (**+${POINTS.kvkJoined + POINTS.kvkTop100}** in all)`,
+      ),
+      divider(),
+      text(
+        `**Weekly total** = Alliance Duel + Cheese Trap + Elixir Scramble + KvK + leaders' bonuses (never below 0)\n` +
+        `**🐉 Dragon Points** = every weekly total since Week 1, minus caravan seats bought (VIP or driver)\n` +
+        `-# See them with /leaderboards (pick Dragon Points in the points box)`,
+      ),
     ])],
   }, true);
 }

@@ -152,3 +152,42 @@ export const reachedMax = (damage: number, maxAmount: number | null) =>
 
 export const cheeseRunPoints = (damage: number, maxAmount: number | null) =>
   POINTS.cheeseJoined + (reachedMax(damage, maxAmount) ? POINTS.cheeseMaxRewards : 0);
+
+// ---- KvK top 100 --------------------------------------------------------------------
+
+export type KvkRow = { name: string; key: string; points: number };
+
+/** Everyone read from KvK ranking screenshots (overlaps merged). */
+export function collectKvk(images: { id: string; reading: ScreenReading | null }[]): { rows: KvkRow[]; skipped: { id: string; reason: string }[] } {
+  const byKey = new Map<string, KvkRow>();
+  const skipped: { id: string; reason: string }[] = [];
+  for (const img of images) {
+    const r = img.reading;
+    if (!r) continue;
+    if (r.screen !== "kvk") {
+      skipped.push({ id: img.id, reason: "Not a KvK ranking screen" });
+      continue;
+    }
+    for (const row of r.rows) {
+      const key = normalize(row.name);
+      if (!key) continue;
+      const points = parseAmount(row.value) ?? 0;
+      const prev = byKey.get(key);
+      if (!prev || points > prev.points) byKey.set(key, { name: row.name, key, points });
+    }
+  }
+  return { rows: [...byKey.values()], skipped };
+}
+
+/**
+ * Members who made the top 100. The ranking also lists other alliances, so a name
+ * nobody on the roster resembles is skipped without asking.
+ */
+export function finalKvk(rows: KvkRow[], matches: Record<string, NameMatch>, picks: Picks): string[] {
+  const ids = new Set<string>();
+  for (const row of rows) {
+    const id = resolveName(row.key, matches[row.key], picks);
+    if (id) ids.add(id);
+  }
+  return [...ids];
+}

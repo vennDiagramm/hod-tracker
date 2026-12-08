@@ -23,13 +23,14 @@ const KIND_BY_COMMAND: Record<string, Kind> = {
   "leaderboards-card": "top",
 };
 const TITLES: Record<Kind, string> = { top: "Top 30", group: "By points", all: "Everyone" };
-const HEADINGS: Record<Mode, string> = { total: "Weekly Ranking", ad: "Alliance Duel only", score: "Alliance Duel score" };
+const HEADINGS: Record<Mode, string> = { total: "Weekly Ranking", ad: "Alliance Duel only", score: "Alliance Duel score", dp: "Dragon Points" };
 
 /**
- * The "points" option: total (default) or score (AD in-game points).
+ * The "points" option: total (default), score (AD in-game points) or dp (Dragon Points balance).
  * "ad" (the old grade-points choice) comes from boards posted before it was removed: shown as score.
  */
-const modeOf = (value: unknown): Mode => (value === "score" || value === "ad" ? "score" : "total");
+const modeOf = (value: unknown): Mode =>
+  value === "score" || value === "ad" ? "score" : value === "dp" ? "dp" : "total";
 const PER_PAGE = 10;
 const CARD_COLOR = 0x5865f2; // placeholder: swap for the alliance color
 
@@ -43,11 +44,13 @@ function squares(r: Standing): string {
   }).join("");
 }
 
-/** Event badges after the name: 🧀 per cheese run joined, 🧪 elixir joined, 🚫 elixir no-show. */
+/** Event badges after the name: 🧀 per cheese run, 🧪 elixir joined, 🚫 elixir no-show, ⚔️ KvK, ⭐ bonus. */
 function badges(r: Standing): string {
   const cheese = "🧀".repeat(Object.keys(r.cheeseMarks).length);
   const elixir = r.elixirState === "joined" ? "🧪" : r.elixirState === "no-show" ? "🚫" : "";
-  const all = [cheese, elixir].filter(Boolean).join(" ");
+  const kvk = r.kvk ? (r.kvkMark?.top100 ? "⚔️💯" : "⚔️") : "";
+  const bonus = r.bonus > 0 ? "⭐" : "";
+  const all = [cheese, elixir, kvk, bonus].filter(Boolean).join(" ");
   return all ? `  ${all}` : "";
 }
 

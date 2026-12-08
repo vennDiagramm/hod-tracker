@@ -13,7 +13,7 @@ import { FieldPath, FieldValue } from "firebase-admin/firestore";
 import { db } from "./firebase";
 import { weekDoc, type WeekCells } from "./entries";
 import { ktToday } from "./time";
-import type { CheeseMarks, ElixirReg, ElixirRole } from "./points";
+import type { Bonus, CheeseMarks, ElixirReg, ElixirRole, KvkMark } from "./points";
 
 export type WeekData = {
   cells: WeekCells;
@@ -24,6 +24,8 @@ export type WeekData = {
   cheese: Record<string, CheeseMarks>;
   elixir: Record<string, ElixirReg>;
   adAdjust: Record<string, number>; // memberId → points added to AD (to match a leader's sheet)
+  kvk: Record<string, KvkMark>;
+  bonus: Record<string, Record<string, Bonus>>; // memberId → bonus id → bonus
   updatedAt: number | null; // ms; last time anything was saved for this week
 };
 
@@ -46,6 +48,15 @@ export async function getWeekData(week: string): Promise<WeekData> {
     cheese: d.cheese ?? {},
     elixir,
     adAdjust: d.adAdjust ?? {},
+    kvk: Object.fromEntries(Object.entries((d.kvk ?? {}) as Record<string, Partial<KvkMark>>)
+      .map(([id, k]) => [id, { joined: !!k.joined, top100: !!k.top100, ...(typeof k.rank === "number" ? { rank: k.rank } : {}) }])),
+    bonus: Object.fromEntries(Object.entries((d.bonus ?? {}) as Record<string, Record<string, { points?: unknown; reason?: unknown; by?: unknown; at?: unknown }>>)
+      .map(([id, list]) => [id, Object.fromEntries(Object.entries(list ?? {}).map(([bid, b]) => [bid, {
+        points: Number(b.points) || 0,
+        reason: String(b.reason ?? ""),
+        by: String(b.by ?? ""),
+        at: typeof b.at === "number" ? b.at : 0,
+      }]))])),
     updatedAt: typeof d.updatedAt?.toMillis === "function" ? d.updatedAt.toMillis() : null,
   };
 }
@@ -139,6 +150,50 @@ export async function unregisterElixirMany(week: string, memberIds: string[]) {
 export async function unregisterElixir(week: string, memberId: string) {
   await weekDoc(week).update(
     new FieldPath("elixir", memberId), FieldValue.delete(),
+    "updatedAt", FieldValue.serverTimestamp(),
+  );
+}
+
+// ---- KvK --------------------------------------------------------------------------
+
+/**
+ * Marks several members for one week's KvK in one write.
+ *   joined → took part (+20) · top100 → reached the top 100 (+30 in all) · remove → clears both
+ */
+export async function setKvkMany(week: string, memberIds: string[], action: "joined" | "top100" | "remove") {
+  if (!memberIds.length) return;
+  if (action === "remove") {
+    const [first, ...rest] = memberIds;
+    await weekDoc(week).update(
+      new FieldPath("kvk", first), FieldValue.delete(),
+      ...rest.flatMap((id) => [new FieldPath("kvk", id), FieldValue.delete()]),
+      "updatedAt", FieldValue.serverTimestamp(),
+    );
+    return;
+  }
+  const value = action === "top100" ? { joined: true, top100: true } : { joined: true };
+  await weekDoc(week).set({
+    kvk: Object.fromEntries(memberIds.map((id) => [id, value])),
+    updatedAt: FieldValue.serverTimestamp(),
+  }, { merge: true });
+}
+
+// ---- Bonuses --------------------------------------------------------------------------
+
+/** Gives a member a bonus this week. Returns the bonus id (for undo). */
+export async function addBonus(week: string, memberId: string, points: number, reason: string, by: string): Promise<string> {
+  const id = `b${Date.now().toString(36)}`;
+  await weekDoc(week).set({
+    bonus: { [memberId]: { [id]: { points, reason, by, at: Date.now() } } },
+    updatedAt: FieldValue.serverTimestamp(),
+  }, { merge: true });
+  return id;
+}
+
+/** Removes one bonus. */
+export async function removeBonus(week: string, memberId: string, bonusId: string) {
+  await weekDoc(week).update(
+    new FieldPath("bonus", memberId, bonusId), FieldValue.delete(),
     "updatedAt", FieldValue.serverTimestamp(),
   );
 }

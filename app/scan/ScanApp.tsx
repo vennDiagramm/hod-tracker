@@ -10,7 +10,7 @@ import { DAYS, DAY_NAMES, type Day } from "@/lib/time";
 import { tierOf, gradeOf } from "@/lib/scoring";
 import { parseAmount, formatAmount, shortAmount } from "@/lib/amount";
 import {
-  collectAd, collectCheese, finalAd, finalCheese, matchName, cheeseRunPoints,
+  collectAd, collectCheese, collectKvk, finalAd, finalCheese, finalKvk, matchName, cheeseRunPoints,
   type NameMatch, type Picks, type RosterLite,
 } from "@/lib/scan/merge";
 import type { ScreenReading } from "@/lib/scan/reader";
@@ -37,6 +37,7 @@ type Shot = {
 type RunCard = { clientId: string; run: number | null; level: string; maxText: string; shots: Shot[] };
 
 type SaveResult = {
+  kvkTop100: number;
   adSaved: number;
   adReplaced: number;
   cheeseRuns: { run: number; saved: number; maxCount: number; isNew: boolean }[];
@@ -167,6 +168,7 @@ export default function ScanApp({ token }: { token: string }) {
   const [week, setWeek] = useState("");
   const [adShots, setAdShots] = useState<Shot[]>([]);
   const [runs, setRuns] = useState<RunCard[]>([]);
+  const [kvkShots, setKvkShots] = useState<Shot[]>([]);
   const [picks, setPicks] = useState<Picks>({});
   const [busy, setBusy] = useState("");
   const [saved, setSaved] = useState<SaveResult | null>(null);
@@ -197,20 +199,28 @@ export default function ScanApp({ token }: { token: string }) {
   // ---- Derived results (re-run on every change) ----
   const ad = useMemo(() => collectAd(adShots.map((s) => ({ id: s.id, reading: s.reading, dayOverride: s.dayOverride }))), [adShots]);
   const cheese = useMemo(() => runs.map((r) => collectCheese(r.shots.map((s) => ({ id: s.id, reading: s.reading })))), [runs]);
+  const kvk = useMemo(() => collectKvk(kvkShots.map((s) => ({ id: s.id, reading: s.reading }))), [kvkShots]);
 
   const matches = useMemo(() => {
     const out: Record<string, NameMatch> = {};
-    const names = [...ad.rows, ...cheese.flatMap((c) => c.rows)];
+    const names = [...ad.rows, ...cheese.flatMap((c) => c.rows), ...kvk.rows];
     for (const r of names) out[r.key] ??= matchName(r.name, roster);
     return out;
-  }, [ad, cheese, roster]);
+  }, [ad, cheese, kvk, roster]);
+
+  // KvK lists other alliances too: names nobody on the roster resembles are skipped, not asked about.
+  const kvkOnly = useMemo(() => {
+    const elsewhere = new Set([...ad.rows, ...cheese.flatMap((c) => c.rows)].map((r) => r.key));
+    return new Set(kvk.rows.map((r) => r.key).filter((k) => !elsewhere.has(k)));
+  }, [ad, cheese, kvk]);
 
   const undecided = useMemo(() => {
-    const keys = new Set([...ad.rows, ...cheese.flatMap((c) => c.rows)].map((r) => r.key));
-    return [...keys].filter((k) => !picks[k] && matches[k]?.status !== "auto");
-  }, [ad, cheese, matches, picks]);
+    const keys = new Set([...ad.rows, ...cheese.flatMap((c) => c.rows), ...kvk.rows].map((r) => r.key));
+    return [...keys].filter((k) =>
+      !picks[k] && matches[k]?.status !== "auto" && !(kvkOnly.has(k) && matches[k]?.status === "unknown"));
+  }, [ad, cheese, kvk, kvkOnly, matches, picks]);
 
-  const allShots = [...adShots, ...runs.flatMap((r) => r.shots)];
+  const allShots = [...adShots, ...runs.flatMap((r) => r.shots), ...kvkShots];
   const unread = allShots.filter((s) => s.status === "new" || s.status === "error");
   const hasResults = allShots.some((s) => s.reading);
   const expired = session ? now > session.expiresAt : false;
@@ -220,6 +230,7 @@ export default function ScanApp({ token }: { token: string }) {
 
   const updateShot = (id: string, patch: Partial<Shot>) => {
     setAdShots((list) => list.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+    setKvkShots((list) => list.map((s) => (s.id === id ? { ...s, ...patch } : s)));
     setRuns((list) => list.map((r) => ({ ...r, shots: r.shots.map((s) => (s.id === id ? { ...s, ...patch } : s)) })));
   };
   const updateRun = (clientId: string, patch: Partial<RunCard>) =>
@@ -228,9 +239,10 @@ export default function ScanApp({ token }: { token: string }) {
   // ---- Reading ----
   async function readAll() {
     setError("");
-    const groups: { kind: "ad" | "cheese"; shots: Shot[] }[] = [
+    const groups: { kind: "ad" | "cheese" | "kvk"; shots: Shot[] }[] = [
       { kind: "ad", shots: adShots.filter((s) => s.status === "new" || s.status === "error") },
       ...runs.map((r) => ({ kind: "cheese" as const, shots: r.shots.filter((s) => s.status === "new" || s.status === "error") })),
+      { kind: "kvk", shots: kvkShots.filter((s) => s.status === "new" || s.status === "error") },
     ];
     const batches = groups.flatMap((g) =>
       Array.from({ length: Math.ceil(g.shots.length / BATCH) }, (_, i) => ({ kind: g.kind, shots: g.shots.slice(i * BATCH, i * BATCH + BATCH) })));
@@ -289,6 +301,7 @@ export default function ScanApp({ token }: { token: string }) {
           maxAmount: parseAmount(r.maxText),
           entries: finalCheese(cheese[i].rows, matches, picks),
         })).filter((r) => r.entries.length || r.run),
+        kvk: finalKvk(kvk.rows, matches, picks),
       };
       const res = await fetch("/api/scan/save", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
@@ -318,6 +331,7 @@ export default function ScanApp({ token }: { token: string }) {
             {saved.cheeseRuns.map((r) => (
               <li key={r.run}>Cheese {r.run}{r.isNew ? " (new run)" : ""}: {r.saved} members, {r.maxCount} at max rewards</li>
             ))}
+            {saved.kvkTop100 > 0 && <li>KvK: {saved.kvkTop100} members in the top 100 (+30 each)</li>}
           </ul>
           <p className="mt-3 text-sm text-zinc-500">Check it in Discord with /leaderboards. Run /scan again for the next upload.</p>
         </div>
@@ -484,6 +498,48 @@ export default function ScanApp({ token }: { token: string }) {
           );
         })}
         <div className="mt-3"><button className={btn} onClick={() => setRuns((l) => [...l, newRun()])}>＋ Add run</button></div>
+      </section>
+
+      {/* ---- KvK top 100 ---- */}
+      <section className={card}>
+        <h2 className="font-medium">KvK top 100</h2>
+        <p className="text-sm text-zinc-500">
+          The KvK personal ranking. Our members shown get took part + top 100 (+30). Other alliances are skipped.
+          Took part only (+20) is recorded with /kvk record.
+        </p>
+        <div className="mt-3"><FilePicker label="Add KvK screenshots" onFiles={(s) => setKvkShots((l) => [...l, ...s])} /></div>
+        <Thumbs shots={kvkShots} onRemove={(id) => setKvkShots((l) => l.filter((s) => s.id !== id))} />
+        {kvk.skipped.length > 0 && (
+          <p className="mt-2 text-xs text-amber-600">{kvk.skipped.length} screenshot(s) didn&apos;t look like a KvK ranking and were skipped.</p>
+        )}
+        {(() => {
+          const ours = kvk.rows.filter((r) => !(kvkOnly.has(r.key) && matches[r.key]?.status === "unknown" && !picks[r.key]));
+          const others = kvk.rows.length - ours.length;
+          if (!kvk.rows.length) return null;
+          return (
+            <>
+              <table className="mt-3 w-full text-sm table-fixed">
+                <tbody>
+                  {[...ours].sort((a, b) => b.points - a.points).map((row) => {
+                    const m = matches[row.key];
+                    const needs = !picks[row.key] && m.status !== "auto";
+                    return (
+                      <tr key={row.key} className={`border-t border-zinc-100 dark:border-zinc-800 ${needs ? "bg-amber-50 dark:bg-amber-950/30" : ""}`}>
+                        <td className="py-1.5 pr-2 w-[60%]">
+                          <NamePicker readKey={row.key} match={m} picks={picks} roster={roster} setPick={setPick} />
+                          {(picks[row.key] || m.status !== "auto") && <div className="text-xs text-zinc-500 truncate">read: {row.name}</div>}
+                        </td>
+                        <td className="py-1.5 text-right tabular-nums">{shortAmount(row.points)}</td>
+                        <td className="py-1.5 text-right w-12">+30</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {others > 0 && <p className="mt-2 text-xs text-zinc-500">{others} name(s) from other alliances skipped.</p>}
+            </>
+          );
+        })()}
       </section>
 
       {error && <p className="text-sm text-red-600">{error}</p>}

@@ -1,5 +1,5 @@
 /**
- * POST /api/scan/save  { t, week, ad: [{ memberId, day, score }], cheese: [{ run, level, maxAmount, entries }] }
+ * POST /api/scan/save  { t, week, ad: [{ memberId, day, score }], cheese: [{ run, level, maxAmount, entries }], kvk: [memberId] }
  * Saves what the leader confirmed. Points are recalculated on the server.
  */
 import { readToken } from "@/lib/scan/token";
@@ -18,9 +18,10 @@ export async function POST(req: Request) {
 
   const ad = Array.isArray(body?.ad) ? body.ad.slice(0, 2000) : [];
   const cheese = Array.isArray(body?.cheese) ? body.cheese.slice(0, 20) : [];
+  const kvk = Array.isArray(body?.kvk) ? body.kvk.slice(0, 200) : [];
 
   try {
-    const result = await saveScan(body.week, token.name, ad, cheese);
+    const result = await saveScan(body.week, token.name, ad, cheese, kvk);
     after(refreshLiveBoards); // redraw the live boards once the page has its answer
     return Response.json(result);
   } catch (err) {
