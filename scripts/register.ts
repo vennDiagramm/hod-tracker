@@ -17,6 +17,12 @@ const pointsOption = {
   ],
 };
 
+/** Pictures and the live board can also rank by the AD in-game score. */
+const pointsPictureOption = {
+  ...pointsOption,
+  choices: [...pointsOption.choices, { name: "AD score: in-game points, week total", value: "score" }],
+};
+
 const leaderboardCardCommand = {
   name: "leaderboards-card", description: "Weekly top 30 as a text card, 10 per page", options: [weekOption, pointsOption],
 };
@@ -25,7 +31,7 @@ const leaderboardImageCommand = {
   name: "leaderboards",
   description: "See the leaderboard (only you see it)",
   options: [
-    pointsOption,
+    pointsPictureOption,
     { type: 3, name: "week", description: "Pick a past week (default: this week)", required: false, autocomplete: true },
   ],
 };
@@ -33,7 +39,7 @@ const leaderboardImageCommand = {
 const leaderboardLiveCommand = {
   name: "leaderboards-live",
   description: "Post a leaderboard here that updates itself after every save (leadership)",
-  options: [pointsOption],
+  options: [pointsPictureOption],
 };
 
 
@@ -80,8 +86,16 @@ const commands = [
   { name: "ad-guide", description: "Alliance Duel days: matching Survival Battle slots and any-time tasks" },
   {
     name: "ad-daily",
-    description: "Post the day's Alliance Duel card here at every reset (leadership)",
+    description: "Post the day's Alliance Duel message and pictures here at every reset (leadership)",
     options: [{ type: 5, name: "stop", description: "Turn the daily post off" }], // 5 = BOOLEAN
+  },
+  {
+    name: "ad-opponent",
+    description: "Add this week's opponents to the daily post (leadership)",
+    options: [
+      { type: 3, name: "kvk", description: "KvK opponent server number (shown in Sunday's post)", max_length: 40 },
+      { type: 3, name: "duel", description: "Alliance Duel opponent name (shown in Monday's post)", max_length: 60 },
+    ],
   },
   { name: "roster-manage", description: "Add, remove or restore members and edit nicknames (leadership)" },
   { name: "members", description: "The roster, A to Z (leadership)" },
@@ -102,9 +116,9 @@ const commands = [
         ],
       },
       {
-        type: 1, name: "ad-images", description: "Upload the daily AD pictures, named AD-Monday … AD-Saturday",
-        options: [1, 2, 3, 4, 5, 6].map((n) => ({
-          type: 11, name: `picture${n}`, description: n === 1 ? "e.g. AD-Monday.png" : "Another day's picture", required: n === 1, // 11 = ATTACHMENT
+        type: 1, name: "ad-images", description: "Upload AD pictures named like ad-mon.png / ad-mon-fr.png (up to 10 at once)",
+        options: Array.from({ length: 10 }, (_, i) => ({
+          type: 11, name: `picture${i + 1}`, description: i === 0 ? "e.g. ad-mon.png" : "Another picture", required: i === 0, // 11 = ATTACHMENT
         })),
       },
     ],

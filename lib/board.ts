@@ -13,6 +13,9 @@ export type BoardRow = {
   name: string;
   points: number;
   ad: number;
+  score: number;              // AD in-game score, week total
+  topDays: Day[];             // days this member had the highest AD score
+  noScoreDays: Day[];         // days logged by grade only (count as 0 in the score ranking)
   cheese: number;
   elixir: number;
   days: Partial<Record<Day, { grade: Grade; points: number; score: number | null }>>;
@@ -43,9 +46,12 @@ export async function getBoard(weekParam: unknown, viewParam: unknown): Promise<
   const weeks = allWeeks();
   const current = weeks[0]?.id ?? weekId(currentWeek().monday);
   const week = typeof weekParam === "string" && weeks.some((w) => w.id === weekParam) ? weekParam : current;
-  const view: Mode = viewParam === "ad" ? "ad" : "total";
+  const view: Mode = viewParam === "ad" ? "ad" : viewParam === "score" ? "score" : "total";
 
   const [standings, data] = await Promise.all([weekStandings(week, week === current, view), getWeekData(week)]);
+
+  // Highest AD score of each day, for the little "1" on that day's square.
+  const best = Object.fromEntries(DAYS.map((d) => [d, Math.max(0, ...standings.map((s) => s.cells[d]?.score ?? 0))]));
 
   return {
     week,
@@ -59,6 +65,9 @@ export async function getBoard(weekParam: unknown, viewParam: unknown): Promise<
       name: s.member.name,
       points: s.points,
       ad: s.ad,
+      score: s.score,
+      topDays: DAYS.filter((d) => best[d] > 0 && s.cells[d]?.score === best[d]),
+      noScoreDays: DAYS.filter((d) => s.cells[d] && typeof s.cells[d]!.score !== "number"),
       cheese: s.cheese,
       elixir: s.elixir,
       days: Object.fromEntries(

@@ -1,7 +1,7 @@
 {
   "schedules": {
     "ad-daily": {
-      "schedule": "0 2 * * 1-6",
+      "schedule": "0 2 * * *",
       "path": "/api/schedule/ad-daily",
       "requestMethod": "GET"
     }

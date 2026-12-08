@@ -9,14 +9,18 @@ import { gradeOf } from "./scoring";
 import { cheesePoints, elixirPoints, elixirState, weeklyTotal, type CheeseMarks, type ElixirState } from "./points";
 import { DAYS, isDayOver, type Day } from "./time";
 
-/** "total" = AD + Cheese + Elixir (default); "ad" = AD points only. */
-export type Mode = "total" | "ad";
+/**
+ * "total" = AD + Cheese + Elixir points (default) · "ad" = AD grade points only ·
+ * "score" = AD in-game score, week total (days logged without a score count as 0).
+ */
+export type Mode = "total" | "ad" | "score";
 
 export type Standing = {
   member: Member;
   points: number;   // what the ranking uses (total or AD, depending on mode)
   rank: number;
   ad: number;
+  score: number;    // AD in-game score, week total
   cheese: number;
   elixir: number;
   cells: Partial<Record<Day, Cell>>;
@@ -43,8 +47,9 @@ export async function weekStandings(week: string, includeAllActive: boolean, mod
       const cheese = cheesePoints(cheeseMarks);
       const state = elixirState(data.elixir[m.id], settled);
       const elixir = elixirPoints(state);
-      const points = mode === "ad" ? ad : weeklyTotal(ad, cheese, elixir);
-      return { member: m, points, rank: 0, ad, cheese, elixir, cells, cheeseMarks, elixirState: state };
+      const score = DAYS.reduce((sum, d) => sum + (cells[d]?.score ?? 0), 0);
+      const points = mode === "ad" ? ad : mode === "score" ? score : weeklyTotal(ad, cheese, elixir);
+      return { member: m, points, rank: 0, ad, score, cheese, elixir, cells, cheeseMarks, elixirState: state };
     })
     .sort((a, b) =>
       b.points - a.points ||

@@ -5,7 +5,7 @@ import { handleRosterList } from "@/lib/commands/rosterList";
 import { handleGrade } from "@/lib/commands/grade";
 import { handleHelp } from "@/lib/commands/help";
 import { handleElixirForm } from "@/lib/commands/elixirForm";
-import { handleSb, handleSbButton, handleAdGuide, handleAdDaily } from "@/lib/commands/gameCards";
+import { handleSb, handleSbButton, handleAdGuide, handleAdDaily, handleAdOpponent } from "@/lib/commands/gameCards";
 import { handleAd, handleAdAutocomplete, handleAdButton } from "@/lib/commands/ad";
 import { handleLeaderboard, handleLeaderboardImage, handleLeaderboardLive, handleBoardButton, handleLeaderboardButton, handleLeaderboardAutocomplete } from "@/lib/commands/leaderboard";
 import { refreshLiveBoards } from "@/lib/liveboard";
@@ -62,6 +62,7 @@ export async function POST(req: Request) {
     if (name === "sb") return handleSb();
     if (name === "ad-guide") return handleAdGuide();
     if (name === "ad-daily") return handleAdDaily(interaction);
+    if (name === "ad-opponent") return handleAdOpponent(interaction);
     if (name === "roster-manage") return handleRosterManage(interaction);
     if (name === "members") return handleRosterList(interaction);
     if (name === "dev") return handleDev(interaction);

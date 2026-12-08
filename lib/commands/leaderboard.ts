@@ -23,7 +23,11 @@ const KIND_BY_COMMAND: Record<string, Kind> = {
   "leaderboards-card": "top",
 };
 const TITLES: Record<Kind, string> = { top: "Top 30", group: "By points", all: "Everyone" };
-const HEADINGS: Record<Mode, string> = { total: "Weekly Ranking", ad: "Alliance Duel only" };
+const HEADINGS: Record<Mode, string> = { total: "Weekly Ranking", ad: "Alliance Duel only", score: "Alliance Duel score" };
+
+/** The "points" option: total (default), ad, or score (pictures and live board only). */
+const modeOf = (value: unknown, allowScore = true): Mode =>
+  value === "ad" ? "ad" : value === "score" && allowScore ? "score" : "total";
 const PER_PAGE = 10;
 const CARD_COLOR = 0x5865f2; // placeholder: swap for the alliance color
 
@@ -160,7 +164,7 @@ export async function handleLeaderboard(interaction: any) {
   const options = interaction.data.options ?? [];
   const get = (name: string) => options.find((o: any) => o.name === name)?.value;
   const now = currentWeek().monday;
-  const mode: Mode = get("points") === "ad" ? "ad" : "total";
+  const mode: Mode = modeOf(get("points"));
 
   const kind = KIND_BY_COMMAND[interaction.data.name] ?? "top";
   const monday = get("week") === "last" ? shiftWeeks(now, -1) : now;
@@ -176,7 +180,7 @@ export async function handleLeaderboard(interaction: any) {
 export async function handleLeaderboardImage(interaction: any) {
   const options = interaction.data.options ?? [];
   const get = (name: string) => options.find((o: any) => o.name === name)?.value;
-  const mode: Mode = get("points") === "ad" ? "ad" : "total";
+  const mode: Mode = modeOf(get("points"));
 
   const picked = String(get("week") ?? "");
   const current = await boardWeek();
@@ -198,7 +202,7 @@ export async function handleLeaderboardLive(interaction: any) {
   if (!process.env.DISCORD_BOT_TOKEN) return reply("⚠️ Add DISCORD_BOT_TOKEN to Vercel first: the bot needs it to update the board.");
 
   const options = interaction.data.options ?? [];
-  const mode: Mode = options.find((o: any) => o.name === "points")?.value === "ad" ? "ad" : "total";
+  const mode: Mode = modeOf(options.find((o: any) => o.name === "points")?.value);
   const msg = await boardMessage({ live: true, mode, week: null, page: 0 });
 
   // After replying, look up the message Discord created and remember it.
@@ -217,7 +221,7 @@ export async function handleBoardButton(interaction: any) {
   const [, kind, mode, week, page] = String(interaction.data.custom_id).split(":");
   const live = kind === "live";
   const p = Number(page) || 0;
-  const msg = await boardMessage({ live, mode: mode === "ad" ? "ad" : "total", week: week === "current" ? null : week, page: p });
+  const msg = await boardMessage({ live, mode: modeOf(mode), week: week === "current" ? null : week, page: p });
   if (live) after(() => setLiveBoardPage(interaction.message.id, p));
   return updateV2(msg);
 }

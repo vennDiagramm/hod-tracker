@@ -26,13 +26,14 @@ const LEADERS = [
   "`/cheese log` · `unlog` · `list` Fix a Cheese Trap run by hand.",
   "`/ad log` Fix one member's AD day by hand.",
   "`/leaderboards-live` Post a board here that updates itself after every save.",
-  "`/ad-daily` Post the day's AD picture and Survival Battle match here at every reset. `stop:True` turns it off.",
+  "`/ad-daily` Post the day's AD message, pictures and Survival Battle match here at every reset. `stop:True` turns it off.",
+  "`/ad-opponent` Add this week's opponents to the post: `kvk` (Sunday) and `duel` (Monday).",
 ];
 
 const DEV = [
   "`/dev add` Add a member by typing.",
   "`/dev nickname` Give a member a nickname by typing.",
-  "`/dev ad-images` Upload the AD pictures, named AD-Monday … AD-Saturday (all 6 at once is fine).",
+  "`/dev ad-images` Upload AD pictures named like ad-mon.png and ad-mon-fr.png (up to 10 at once).",
 ];
 
 export function handleHelp(interaction: any) {

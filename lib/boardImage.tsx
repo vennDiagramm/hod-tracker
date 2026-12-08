@@ -8,6 +8,8 @@ import { ImageResponse } from "next/og";
 import type { Board, BoardRow } from "./board";
 import { DAYS } from "./time";
 import { boardFonts } from "./boardFonts";
+import { shortAmount } from "./amount";
+import type { Mode } from "./standings";
 
 export const PER_PAGE = 20;
 const PER_COLUMN = 10;
@@ -56,7 +58,9 @@ export async function boardImageCached(key: string, board: Board, page: number):
 
 export const pageCount = (board: Board) => Math.max(1, Math.ceil(board.rows.length / PER_PAGE));
 
-function Column({ rows }: { rows: BoardRow[] }) {
+function Column({ rows, view }: { rows: BoardRow[]; view: Mode }) {
+  const scoreView = view === "score";
+  const valueWidth = scoreView ? 120 : 80;
   return (
     <div style={{ width: COL_WIDTH, flexShrink: 0, display: "flex", flexDirection: "column" }}>
       {/* Column headers */}
@@ -66,7 +70,7 @@ function Column({ rows }: { rows: BoardRow[] }) {
         <div style={{ display: "flex", gap: SQUARE_GAP, marginRight: 28 }}>
           {DAY_LETTER.map((l, i) => <div key={i} style={{ width: SQUARE, display: "flex", justifyContent: "center" }}>{l}</div>)}
         </div>
-        <div style={{ width: 80, display: "flex", justifyContent: "flex-end" }}>PTS</div>
+        <div style={{ width: valueWidth, display: "flex", justifyContent: "flex-end" }}>{scoreView ? "SCORE" : "PTS"}</div>
       </div>
 
       {rows.map((r) => {
@@ -84,10 +88,16 @@ function Column({ rows }: { rows: BoardRow[] }) {
             <div style={{ display: "flex", gap: SQUARE_GAP, marginRight: 28 }}>
               {DAYS.map((d) => {
                 const g = r.days[d]?.grade;
-                return <div key={d} style={{ width: SQUARE, height: SQUARE, borderRadius: 5, background: g ? COLORS[g] : COLORS.empty, display: "flex" }} />;
+                // Score view: "1" = highest AD score that day; "?" = logged without a score (counts as 0).
+                const mark = !scoreView ? "" : r.topDays.includes(d) ? "1" : r.noScoreDays.includes(d) ? "?" : "";
+                return (
+                  <div key={d} style={{ width: SQUARE, height: SQUARE, borderRadius: 5, background: g ? COLORS[g] : COLORS.empty, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 19, fontWeight: 700, color: "#18181b" }}>
+                    {mark}
+                  </div>
+                );
               })}
             </div>
-            <div style={{ width: 80, display: "flex", justifyContent: "flex-end", fontSize: 36, fontWeight: 700 }}>{r.points}</div>
+            <div style={{ width: valueWidth, display: "flex", justifyContent: "flex-end", fontSize: scoreView ? 32 : 36, fontWeight: 700 }}>{scoreView ? shortAmount(r.score) : r.points}</div>
           </div>
         );
       })}
@@ -102,8 +112,8 @@ export async function boardImage(board: Board, page: number): Promise<ImageRespo
   const left = rows.slice(0, PER_COLUMN);
   const right = rows.slice(PER_COLUMN);
 
-  const title = board.view === "ad" ? "Alliance Duel ranking" : "Weekly ranking";
-  const subtitle = `${board.label}  ·  ${board.view === "ad" ? "AD only" : "AD + Cheese + Elixir"}`;
+  const title = board.view === "ad" ? "Alliance Duel ranking" : board.view === "score" ? "Alliance Duel score" : "Weekly ranking";
+  const subtitle = `${board.label}  ·  ${board.view === "ad" ? "AD grade points" : board.view === "score" ? "in-game points, week total" : "AD + Cheese + Elixir"}`;
   const footer = `${board.rows.length} members  ·  page ${p + 1} of ${pages}  ·  ties listed alphabetically`;
 
   const height = 6 + 40 + 64 + 40 + 36 + 34 + Math.max(left.length, 1) * ROW + 56;
@@ -126,9 +136,9 @@ export async function boardImage(board: Board, page: number): Promise<ImageRespo
             <div style={{ display: "flex", height: ROW, marginTop: 36, alignItems: "center", fontSize: 30, color: COLORS.muted }}>Nothing logged yet.</div>
           ) : (
             <div style={{ display: "flex", marginTop: 36 }}>
-              <Column rows={left} />
+              <Column rows={left} view={board.view} />
               <div style={{ width: GAP, display: "flex" }} />
-              {right.length > 0 ? <Column rows={right} /> : <div style={{ width: COL_WIDTH, display: "flex" }} />}
+              {right.length > 0 ? <Column rows={right} view={board.view} /> : <div style={{ width: COL_WIDTH, display: "flex" }} />}
             </div>
           )}
 
@@ -143,6 +153,7 @@ export async function boardImage(board: Board, page: number): Promise<ImageRespo
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <div style={{ width: 20, height: 20, borderRadius: 4, background: COLORS.empty, display: "flex" }} />not logged
               </div>
+              {board.view === "score" && <div style={{ display: "flex" }}>1 = top score that day  ·  ? = no score (0)</div>}
             </div>
             <div style={{ display: "flex" }}>{footer}</div>
           </div>

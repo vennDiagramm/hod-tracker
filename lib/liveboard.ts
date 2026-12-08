@@ -40,7 +40,7 @@ export async function boardMessage(opts: { live: boolean; mode: Mode; week: stri
   const page = Math.min(Math.max(opts.page, 0), pages - 1);
 
   const base = siteUrl();
-  const view = opts.mode === "ad" ? "&view=ad" : "";
+  const view = opts.mode === "total" ? "" : `&view=${opts.mode}`;
   // "v" is a fingerprint of the scores: it changes only when the scores do. Same scores →
   // same address → the picture comes straight from cache (fast flips). New scores → new
   // address → Discord fetches the fresh picture.
@@ -48,7 +48,8 @@ export async function boardMessage(opts: { live: boolean; mode: Mode; week: stri
 
   const imageUrl = (p: number) => `${base}/api/board/image?week=${week}${view}&page=${p}&v=${v}`;
   const image = imageUrl(page);
-  const web = `${base}/leaderboard?week=${week}${view}`;
+  // The website has Total and AD; a score board links to the AD view.
+  const web = `${base}/leaderboard?week=${week}${opts.mode === "total" ? "" : "&view=ad"}`;
   const id = (p: number) => `bd:${opts.live ? "live" : "post"}:${opts.mode}:${opts.live ? "current" : week}:${p}`;
 
   // The picture sits outside the colored frame so Discord shows it at full width.
