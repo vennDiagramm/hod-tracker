@@ -1,7 +1,7 @@
 /**
  * /leaderboard: the public weekly leaderboard (anyone with the link).
  *   ?week=YYYY-MM-DD  any tracked week (default: this week)
- *   ?view=ad          Alliance Duel only (default: total)
+ *   ?view=score       Alliance Duel by in-game points (default: total; old ?view=ad links show this too)
  */
 import { Suspense } from "react";
 import type { Metadata } from "next";

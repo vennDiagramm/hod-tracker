@@ -13,25 +13,19 @@ const pointsOption = {
   type: 3, name: "points", description: "What to rank by (default: total)",
   choices: [
     { name: "Total: AD + Cheese + Elixir", value: "total" },
-    { name: "AD only", value: "ad" },
+    { name: "AD: in-game points, week total", value: "score" },
   ],
 };
 
-/** Pictures and the live board can also rank by the AD in-game score. */
-const pointsPictureOption = {
-  ...pointsOption,
-  choices: [...pointsOption.choices, { name: "AD score: in-game points, week total", value: "score" }],
-};
-
 const leaderboardCardCommand = {
-  name: "leaderboards-card", description: "Weekly top 30 as a text card, 10 per page", options: [weekOption, pointsOption],
+  name: "leaderboards-card", description: "Weekly top 30 as a text card, 10 per page", options: [weekOption], // always the weekly total
 };
 
 const leaderboardImageCommand = {
   name: "leaderboards",
   description: "See the leaderboard (only you see it)",
   options: [
-    pointsPictureOption,
+    pointsOption,
     { type: 3, name: "week", description: "Pick a past week (default: this week)", required: false, autocomplete: true },
   ],
 };
@@ -39,7 +33,7 @@ const leaderboardImageCommand = {
 const leaderboardLiveCommand = {
   name: "leaderboards-live",
   description: "Post a leaderboard here that updates itself after every save (leadership)",
-  options: [pointsPictureOption],
+  options: [pointsOption],
 };
 
 

@@ -2,6 +2,7 @@
 /**
  * The leaderboard page's view: week picker, Total / AD toggle, search,
  * and a tap-to-open breakdown per member.
+ * AD ranks by the in-game score; 1 / 2 / 3 on a day = that day's top three scores.
  */
 import Link from "next/link";
 import { useState } from "react";
@@ -34,14 +35,27 @@ const ELIXIR_TEXT: Record<string, string> = {
   none: "Not registered",
 };
 
-function DaySquares({ row }: { row: BoardRow }) {
+const PLACE = ["1st", "2nd", "3rd"];
+/** In the AD view: the day's place (1–3) shown on the square, with a ring. */
+const placeOf = (row: BoardRow, d: (typeof DAYS)[number], view: BoardData["view"]) =>
+  view === "score" ? row.dayRanks[d] : undefined;
+const RING = "ring-2 ring-zinc-900 dark:ring-white";
+
+/** The ranking value: points, or the in-game score in the AD view. */
+const valueText = (row: BoardRow, view: BoardData["view"]) =>
+  view === "score" ? shortAmount(row.points) : String(row.points);
+
+function DaySquares({ row, view }: { row: BoardRow; view: BoardData["view"] }) {
   return (
     <div className="flex gap-0.5" aria-label="Alliance Duel grades, Monday to Saturday">
       {DAYS.map((d) => {
         const day = row.days[d];
+        const place = placeOf(row, d, view);
         return (
-          <span key={d} title={`${DAY_NAMES[d]}: ${day ? day.grade : "not logged"}`}
-            className={`h-3 w-3 rounded-[3px] ${day ? GRADE_STYLE[day.grade] : EMPTY}`} />
+          <span key={d} title={`${DAY_NAMES[d]}: ${day ? day.grade : "not logged"}${place ? ` · ${PLACE[place - 1]} that day` : ""}`}
+            className={`grid h-4 w-4 place-items-center rounded-[3px] text-[10px] font-bold leading-none ${day ? GRADE_STYLE[day.grade] : EMPTY}`}>
+            {place ?? ""}
+          </span>
         );
       })}
     </div>
@@ -54,11 +68,12 @@ function Breakdown({ row, view }: { row: BoardRow; view: BoardData["view"] }) {
       <div className="grid grid-cols-6 gap-1 text-center">
         {DAYS.map((d) => {
           const day = row.days[d];
+          const place = placeOf(row, d, view);
           return (
             <div key={d} className="rounded-lg bg-zinc-100 dark:bg-zinc-800/60 py-1.5">
               <div className="text-[11px] text-zinc-500">{DAY_NAMES[d].slice(0, 3)}</div>
-              <div className={`mx-auto my-1 grid h-6 w-6 place-items-center rounded-md text-xs font-semibold ${day ? GRADE_STYLE[day.grade] : EMPTY}`}>
-                {day ? day.grade : "–"}
+              <div className={`mx-auto my-1 grid h-6 w-6 place-items-center rounded-md text-xs font-semibold ${day ? GRADE_STYLE[day.grade] : EMPTY} ${place ? RING : ""}`}>
+                {place ?? (day ? day.grade : "–")}
               </div>
               <div className="text-[11px] tabular-nums text-zinc-500">{day?.score != null ? shortAmount(day.score) : day ? `${day.points} pts` : ""}</div>
             </div>
@@ -67,9 +82,9 @@ function Breakdown({ row, view }: { row: BoardRow; view: BoardData["view"] }) {
       </div>
 
       <dl className="grid grid-cols-3 gap-2 text-center">
-        <div className="rounded-lg bg-zinc-100 dark:bg-zinc-800/60 p-2"><dt className="text-[11px] text-zinc-500">Alliance Duel</dt><dd className="font-semibold tabular-nums">{row.ad}</dd></div>
-        <div className={`rounded-lg bg-zinc-100 dark:bg-zinc-800/60 p-2 ${view === "ad" ? "opacity-50" : ""}`}><dt className="text-[11px] text-zinc-500">Cheese</dt><dd className="font-semibold tabular-nums">{row.cheese}</dd></div>
-        <div className={`rounded-lg bg-zinc-100 dark:bg-zinc-800/60 p-2 ${view === "ad" ? "opacity-50" : ""}`}><dt className="text-[11px] text-zinc-500">Elixir</dt><dd className="font-semibold tabular-nums">{row.elixir}</dd></div>
+        <div className="rounded-lg bg-zinc-100 dark:bg-zinc-800/60 p-2"><dt className="text-[11px] text-zinc-500">{view === "score" ? "AD score" : "Alliance Duel"}</dt><dd className="font-semibold tabular-nums" title={view === "score" ? formatAmount(row.score) : undefined}>{view === "score" ? shortAmount(row.score) : row.ad}</dd></div>
+        <div className={`rounded-lg bg-zinc-100 dark:bg-zinc-800/60 p-2 ${view !== "total" ? "opacity-50" : ""}`}><dt className="text-[11px] text-zinc-500">Cheese</dt><dd className="font-semibold tabular-nums">{row.cheese}</dd></div>
+        <div className={`rounded-lg bg-zinc-100 dark:bg-zinc-800/60 p-2 ${view !== "total" ? "opacity-50" : ""}`}><dt className="text-[11px] text-zinc-500">Elixir</dt><dd className="font-semibold tabular-nums">{row.elixir}</dd></div>
       </dl>
 
       <div>
@@ -103,10 +118,10 @@ export function WideTable({ rows, view, medals }: { rows: BoardRow[]; view: Boar
             <th className="w-14 px-3 py-3 text-left">#</th>
             <th className="px-3 py-3 text-left">Player</th>
             {DAYS.map((d) => <th key={d} className="w-20 px-1 py-3 text-center">{DAY_NAMES[d].slice(0, 3)}</th>)}
-            <th className="w-16 px-2 py-3 text-right">AD</th>
+            {view === "total" && <th className="w-16 px-2 py-3 text-right">AD</th>}
             {view === "total" && <th className="w-28 px-2 py-3 text-right">Cheese</th>}
             {view === "total" && <th className="w-20 px-2 py-3 text-right">Elixir</th>}
-            <th className="w-20 px-4 py-3 text-right">{view === "total" ? "Total" : "Points"}</th>
+            <th className="w-24 px-4 py-3 text-right">{view === "total" ? "Total" : "Score"}</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
@@ -118,14 +133,18 @@ export function WideTable({ rows, view, medals }: { rows: BoardRow[]; view: Boar
                 <td className="px-3 py-2 font-medium">{r.name}</td>
                 {DAYS.map((d) => {
                   const day = r.days[d];
+                  const place = placeOf(r, d, view);
                   return (
                     <td key={d} className="px-1 py-2 text-center">
-                      <div className={`mx-auto grid h-6 w-6 place-items-center rounded-md text-xs font-semibold ${day ? GRADE_STYLE[day.grade] : EMPTY}`}>{day ? day.grade : "–"}</div>
+                      <div title={place ? `${PLACE[place - 1]} that day` : undefined}
+                        className={`mx-auto grid h-6 w-6 place-items-center rounded-md text-xs font-semibold ${day ? GRADE_STYLE[day.grade] : EMPTY} ${place ? RING : ""}`}>
+                        {place ?? (day ? day.grade : "–")}
+                      </div>
                       <div className="mt-0.5 text-[11px] tabular-nums text-zinc-500">{day?.score != null ? shortAmount(day.score) : ""}</div>
                     </td>
                   );
                 })}
-                <td className="px-2 py-2 text-right tabular-nums">{r.ad}</td>
+                {view === "total" && <td className="px-2 py-2 text-right tabular-nums">{r.ad}</td>}
                 {view === "total" && (
                   <td className="px-2 py-2 text-right tabular-nums" title={r.cheeseRuns.map((c) => `Run ${c.run}: ${c.max ? "max" : "joined"}`).join(", ")}>
                     <span className="mr-1">{"🧀".repeat(r.cheeseRuns.length)}</span>{r.cheese}
@@ -136,7 +155,7 @@ export function WideTable({ rows, view, medals }: { rows: BoardRow[]; view: Boar
                     <span className="mr-1">{r.elixirState === "joined" ? "🧪" : r.elixirState === "no-show" ? "🚫" : ""}</span>{r.elixir}
                   </td>
                 )}
-                <td className="px-4 py-2 text-right text-lg font-bold tabular-nums">{r.points}</td>
+                <td className="px-4 py-2 text-right text-lg font-bold tabular-nums" title={view === "score" ? formatAmount(r.points) : undefined}>{valueText(r, view)}</td>
               </tr>
             );
           })}
@@ -152,7 +171,7 @@ export default function Board({ board }: { board: BoardData }) {
   const [open, setOpen] = useState<string | null>(null);
 
   const go = (week: string, view: string) =>
-    router.push(`/leaderboard?week=${week}${view === "ad" ? "&view=ad" : ""}`);
+    router.push(`/leaderboard?week=${week}${view === "score" ? "&view=score" : ""}`);
 
   const q = query.trim().toLowerCase();
   const rows = q ? board.rows.filter((r) => r.name.toLowerCase().includes(q)) : board.rows;
@@ -166,7 +185,7 @@ export default function Board({ board }: { board: BoardData }) {
           <img src="/logo.png" alt="" width={20} height={20} className="h-5 w-5" />
           House of Dragons
         </Link>
-        <h1 className="text-2xl font-bold">{board.view === "ad" ? "Alliance Duel ranking" : "Weekly ranking"}</h1>
+        <h1 className="text-2xl font-bold">{board.view === "score" ? "Alliance Duel ranking" : "Weekly ranking"}</h1>
         <p className="text-sm text-zinc-500">
           {board.label}
           {board.isCurrent && <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">Live</span>}
@@ -180,7 +199,7 @@ export default function Board({ board }: { board: BoardData }) {
             {board.weeks.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}
           </select>
           <div className="flex rounded-lg bg-zinc-100 p-1 text-sm dark:bg-zinc-900" role="tablist" aria-label="Points">
-            {(["total", "ad"] as const).map((v) => (
+            {(["total", "score"] as const).map((v) => (
               <button key={v} role="tab" aria-selected={board.view === v} onClick={() => go(board.week, v)}
                 className={`rounded-md px-3 py-1 ${board.view === v ? "bg-white font-medium shadow-sm dark:bg-zinc-800" : "text-zinc-500"}`}>
                 {v === "total" ? "Total" : "AD"}
@@ -211,7 +230,7 @@ export default function Board({ board }: { board: BoardData }) {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{row.name}</span>
                   <span className="mt-1 flex items-center gap-2">
-                    <DaySquares row={row} />
+                    <DaySquares row={row} view={board.view} />
                     {board.view === "total" && (
                       <span className="text-xs">
                         {"🧀".repeat(row.cheeseRuns.length)}
@@ -221,8 +240,8 @@ export default function Board({ board }: { board: BoardData }) {
                   </span>
                 </span>
                 <span className="text-right">
-                  <span className="block text-xl font-bold tabular-nums">{row.points}</span>
-                  <span className="block text-[11px] text-zinc-500">pts</span>
+                  <span className="block text-xl font-bold tabular-nums">{valueText(row, board.view)}</span>
+                  <span className="block text-[11px] text-zinc-500">{board.view === "score" ? "score" : "pts"}</span>
                 </span>
               </button>
               {isOpen && <Breakdown row={row} view={board.view} />}
@@ -240,6 +259,7 @@ export default function Board({ board }: { board: BoardData }) {
           <span>🧀 cheese run</span><span>🧪 elixir</span><span>🚫 no-show</span>
         </p>
         <p>{board.rows.length} members · {logged} with points · ties listed alphabetically<span className="lg:hidden"> · tap a name for details</span></p>
+        {board.view === "score" && <p>AD ranks by in-game points, week total · 1 / 2 / 3 on a day = that day&apos;s top three scores</p>}
         <p>AD per day: A {formatAmount(TIERS[8])}+ = 15 · B {formatAmount(TIERS[5])}+ = 10 · C {formatAmount(TIERS[2])}+ = 5</p>
       </footer>
     </main>

@@ -1,5 +1,5 @@
 /**
- * GET /api/board/image?week=YYYY-MM-DD&view=ad&page=0&v=<version>
+ * GET /api/board/image?week=YYYY-MM-DD&view=score&page=0&v=<version>
  * The leaderboard picture Discord shows. Public, like the web page.
  */
 import { getBoard } from "@/lib/board";

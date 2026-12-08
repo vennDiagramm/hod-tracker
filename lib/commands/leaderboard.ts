@@ -5,7 +5,7 @@
  *   /leaderboards-card    → the Top 30 text card inside Discord (Components V2), as a fallback
  * (Cards posted earlier as "group" or "all" can still flip pages.)
  * Numbering is by position (1, 2, 3…); ties are listed alphabetically under one header.
- * Ranking uses the weekly total (AD + Cheese + Elixir) unless points:"AD only" is picked.
+ * Ranking uses the weekly total (AD + Cheese + Elixir) unless points:"AD" (in-game score) is picked.
  * Button id: lb:<kind>:<mode>:<week>:<page>
  */
 import { InteractionResponseType } from "discord-interactions";
@@ -25,9 +25,11 @@ const KIND_BY_COMMAND: Record<string, Kind> = {
 const TITLES: Record<Kind, string> = { top: "Top 30", group: "By points", all: "Everyone" };
 const HEADINGS: Record<Mode, string> = { total: "Weekly Ranking", ad: "Alliance Duel only", score: "Alliance Duel score" };
 
-/** The "points" option: total (default), ad, or score (pictures and live board only). */
-const modeOf = (value: unknown, allowScore = true): Mode =>
-  value === "ad" ? "ad" : value === "score" && allowScore ? "score" : "total";
+/**
+ * The "points" option: total (default) or score (AD in-game points).
+ * "ad" (the old grade-points choice) comes from boards posted before it was removed: shown as score.
+ */
+const modeOf = (value: unknown): Mode => (value === "score" || value === "ad" ? "score" : "total");
 const PER_PAGE = 10;
 const CARD_COLOR = 0x5865f2; // placeholder: swap for the alliance color
 
@@ -164,7 +166,7 @@ export async function handleLeaderboard(interaction: any) {
   const options = interaction.data.options ?? [];
   const get = (name: string) => options.find((o: any) => o.name === name)?.value;
   const now = currentWeek().monday;
-  const mode: Mode = modeOf(get("points"));
+  const mode: Mode = "total"; // the text card has no points option anymore
 
   const kind = KIND_BY_COMMAND[interaction.data.name] ?? "top";
   const monday = get("week") === "last" ? shiftWeeks(now, -1) : now;

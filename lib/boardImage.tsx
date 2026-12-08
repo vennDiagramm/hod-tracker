@@ -88,8 +88,8 @@ function Column({ rows, view }: { rows: BoardRow[]; view: Mode }) {
             <div style={{ display: "flex", gap: SQUARE_GAP, marginRight: 28 }}>
               {DAYS.map((d) => {
                 const g = r.days[d]?.grade;
-                // Score view: "1" = highest AD score that day; "?" = logged without a score (counts as 0).
-                const mark = !scoreView ? "" : r.topDays.includes(d) ? "1" : r.noScoreDays.includes(d) ? "?" : "";
+                // Score view: 1 / 2 / 3 = place among that day's AD scores; "?" = logged without a score (counts as 0).
+                const mark = !scoreView ? "" : r.dayRanks[d] ? String(r.dayRanks[d]) : r.noScoreDays.includes(d) ? "?" : "";
                 return (
                   <div key={d} style={{ width: SQUARE, height: SQUARE, borderRadius: 5, background: g ? COLORS[g] : COLORS.empty, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 19, fontWeight: 700, color: "#18181b" }}>
                     {mark}

@@ -14,7 +14,7 @@ export type BoardRow = {
   points: number;
   ad: number;
   score: number;              // AD in-game score, week total
-  topDays: Day[];             // days this member had the highest AD score
+  dayRanks: Partial<Record<Day, number>>; // 1, 2 or 3: this member's place among that day's AD scores
   noScoreDays: Day[];         // days logged by grade only (count as 0 in the score ranking)
   cheese: number;
   elixir: number;
@@ -46,12 +46,25 @@ export async function getBoard(weekParam: unknown, viewParam: unknown): Promise<
   const weeks = allWeeks();
   const current = weeks[0]?.id ?? weekId(currentWeek().monday);
   const week = typeof weekParam === "string" && weeks.some((w) => w.id === weekParam) ? weekParam : current;
-  const view: Mode = viewParam === "ad" ? "ad" : viewParam === "score" ? "score" : "total";
+  // "ad" is the old grade-points view; links to it now show the in-game score.
+  const view: Mode = viewParam === "ad" || viewParam === "score" ? "score" : "total";
 
   const [standings, data] = await Promise.all([weekStandings(week, week === current, view), getWeekData(week)]);
 
-  // Highest AD score of each day, for the little "1" on that day's square.
-  const best = Object.fromEntries(DAYS.map((d) => [d, Math.max(0, ...standings.map((s) => s.cells[d]?.score ?? 0))]));
+  // Each day's AD scores, high to low, for the little 1 / 2 / 3 on that day's square.
+  // Ties share a place, like the ranking (1, 1, 3).
+  const dayScores = Object.fromEntries(DAYS.map((d) => [d,
+    standings.map((s) => s.cells[d]?.score ?? 0).filter((n) => n > 0).sort((a, b) => b - a)]));
+  const dayRanks = (cells: (typeof standings)[number]["cells"]) => {
+    const out: Partial<Record<Day, number>> = {};
+    for (const d of DAYS) {
+      const score = cells[d]?.score;
+      if (typeof score !== "number" || score <= 0) continue;
+      const place = dayScores[d].findIndex((n) => n === score) + 1;
+      if (place >= 1 && place <= 3) out[d] = place;
+    }
+    return out;
+  };
 
   return {
     week,
@@ -66,7 +79,7 @@ export async function getBoard(weekParam: unknown, viewParam: unknown): Promise<
       points: s.points,
       ad: s.ad,
       score: s.score,
-      topDays: DAYS.filter((d) => best[d] > 0 && s.cells[d]?.score === best[d]),
+      dayRanks: dayRanks(s.cells),
       noScoreDays: DAYS.filter((d) => s.cells[d] && typeof s.cells[d]!.score !== "number"),
       cheese: s.cheese,
       elixir: s.elixir,

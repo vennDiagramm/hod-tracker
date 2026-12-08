@@ -5,7 +5,7 @@
  *    each live board is redrawn and its message edited (like reprinting the noticeboard).
  * Which week a board shows: this week once anything is saved for it, otherwise last week
  * (so on Monday morning the board keeps last week's final results until the first score).
- * Button id: bd:<live|post>:<total|ad>:<week|current>:<page>
+ * Button id: bd:<live|post>:<total|score>:<week|current>:<page>
  * Server only.
  */
 import { createHash } from "node:crypto";
@@ -35,6 +35,7 @@ export async function boardWeek(): Promise<string> {
 /** The Discord message: the picture, "updated" time, and ◀ ▶ / web buttons. */
 export async function boardMessage(opts: { live: boolean; mode: Mode; week: string | null; page: number }): Promise<V2> {
   const week = opts.week ?? (await boardWeek());
+  if (opts.mode === "ad") opts = { ...opts, mode: "score" }; // boards saved before "AD only" was removed
   const board = await getBoard(week, opts.mode);
   const pages = pageCount(board);
   const page = Math.min(Math.max(opts.page, 0), pages - 1);
@@ -48,8 +49,8 @@ export async function boardMessage(opts: { live: boolean; mode: Mode; week: stri
 
   const imageUrl = (p: number) => `${base}/api/board/image?week=${week}${view}&page=${p}&v=${v}`;
   const image = imageUrl(page);
-  // The website has Total and AD; a score board links to the AD view.
-  const web = `${base}/leaderboard?week=${week}${opts.mode === "total" ? "" : "&view=ad"}`;
+  // The website has Total and AD (in-game score).
+  const web = `${base}/leaderboard?week=${week}${opts.mode === "total" ? "" : "&view=score"}`;
   const id = (p: number) => `bd:${opts.live ? "live" : "post"}:${opts.mode}:${opts.live ? "current" : week}:${p}`;
 
   // The picture sits outside the colored frame so Discord shows it at full width.
