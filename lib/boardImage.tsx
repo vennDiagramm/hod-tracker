@@ -44,10 +44,10 @@ const ASCII = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).
 const drawn = new Map<string, ArrayBuffer>();
 
 /** Like boardImage, but reuses a picture this server already drew for the same key. */
-export async function boardImageCached(key: string, board: Board, page: number): Promise<Response> {
+export async function boardImageCached(key: string, board: Board, page: number, places = false): Promise<Response> {
   let png = drawn.get(key);
   if (!png) {
-    png = await (await boardImage(board, page)).arrayBuffer();
+    png = await (await boardImage(board, page, places)).arrayBuffer();
     if (drawn.size > 60) drawn.clear();
     drawn.set(key, png);
   }
@@ -58,7 +58,8 @@ export async function boardImageCached(key: string, board: Board, page: number):
 
 export const pageCount = (board: Board) => Math.max(1, Math.ceil(board.rows.length / PER_PAGE));
 
-function Column({ rows, view }: { rows: BoardRow[]; view: Mode }) {
+/** places: also put 1 / 2 / 3 (each day's top AD scores) on the squares outside the AD view (live board). */
+function Column({ rows, view, places }: { rows: BoardRow[]; view: Mode; places: boolean }) {
   const scoreView = view === "score";
   const valueWidth = scoreView ? 120 : 80;
   return (
@@ -89,7 +90,9 @@ function Column({ rows, view }: { rows: BoardRow[]; view: Mode }) {
               {DAYS.map((d) => {
                 const g = r.days[d]?.grade;
                 // Score view: 1 / 2 / 3 = place among that day's AD scores; "?" = logged without a score (counts as 0).
-                const mark = !scoreView ? "" : r.dayRanks[d] ? String(r.dayRanks[d]) : r.noScoreDays.includes(d) ? "?" : "";
+                const mark = scoreView || places
+                  ? r.dayRanks[d] ? String(r.dayRanks[d]) : scoreView && r.noScoreDays.includes(d) ? "?" : ""
+                  : "";
                 return (
                   <div key={d} style={{ width: SQUARE, height: SQUARE, borderRadius: 5, background: g ? COLORS[g] : COLORS.empty, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 19, fontWeight: 700, color: "#18181b" }}>
                     {mark}
@@ -105,7 +108,7 @@ function Column({ rows, view }: { rows: BoardRow[]; view: Mode }) {
   );
 }
 
-export async function boardImage(board: Board, page: number): Promise<ImageResponse> {
+export async function boardImage(board: Board, page: number, places = false): Promise<ImageResponse> {
   const pages = pageCount(board);
   const p = Math.min(Math.max(page, 0), pages - 1);
   const rows = board.rows.slice(p * PER_PAGE, p * PER_PAGE + PER_PAGE);
@@ -136,9 +139,9 @@ export async function boardImage(board: Board, page: number): Promise<ImageRespo
             <div style={{ display: "flex", height: ROW, marginTop: 36, alignItems: "center", fontSize: 30, color: COLORS.muted }}>Nothing logged yet.</div>
           ) : (
             <div style={{ display: "flex", marginTop: 36 }}>
-              <Column rows={left} view={board.view} />
+              <Column rows={left} view={board.view} places={places} />
               <div style={{ width: GAP, display: "flex" }} />
-              {right.length > 0 ? <Column rows={right} view={board.view} /> : <div style={{ width: COL_WIDTH, display: "flex" }} />}
+              {right.length > 0 ? <Column rows={right} view={board.view} places={places} /> : <div style={{ width: COL_WIDTH, display: "flex" }} />}
             </div>
           )}
 
@@ -153,7 +156,8 @@ export async function boardImage(board: Board, page: number): Promise<ImageRespo
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <div style={{ width: 20, height: 20, borderRadius: 4, background: COLORS.empty, display: "flex" }} />not logged
               </div>
-              {board.view === "score" && <div style={{ display: "flex" }}>1 = top score that day  ·  ? = no score (0)</div>}
+              {board.view === "score" && <div style={{ display: "flex" }}>1 2 3 = top scores that day  ·  ? = no score (0)</div>}
+              {board.view !== "score" && places && <div style={{ display: "flex" }}>1 2 3 = top AD scores that day</div>}
             </div>
             <div style={{ display: "flex" }}>{footer}</div>
           </div>

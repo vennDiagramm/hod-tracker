@@ -47,7 +47,8 @@ export async function boardMessage(opts: { live: boolean; mode: Mode; week: stri
   // address → Discord fetches the fresh picture.
   const v = createHash("sha1").update(JSON.stringify([board.label, board.view, board.rows])).digest("base64url").slice(0, 12);
 
-  const imageUrl = (p: number) => `${base}/api/board/image?week=${week}${view}&page=${p}&v=${v}`;
+  // Live boards also mark each day's top 3 AD scores (1 / 2 / 3) on the squares.
+  const imageUrl = (p: number) => `${base}/api/board/image?week=${week}${view}&page=${p}&v=${v}${opts.live ? "&places=1" : ""}`;
   const image = imageUrl(page);
   // The website has Total and AD (in-game score).
   const web = `${base}/leaderboard?week=${week}${opts.mode === "total" ? "" : "&view=score"}`;
