@@ -28,10 +28,13 @@ export async function POST(req: Request) {
   } catch (err) {
     console.error("scan/read", err);
     const message = err instanceof Error ? err.message : "Reading failed.";
-    const busy = /429|quota|RESOURCE_EXHAUSTED/i.test(message);
-    return Response.json(
-      { error: busy ? "The screenshot reader hit its free daily limit. Try again later or tomorrow." : message },
-      { status: busy ? 429 : 502 },
-    );
+    // Google's servers are crowded (not our fault, not our limit): the page waits and tries again.
+    if (/\b(500|503)\b|UNAVAILABLE|overloaded|high demand/i.test(message)) {
+      return Response.json({ error: "Google's screenshot reader is busy right now.", busy: true }, { status: 503 });
+    }
+    if (/429|quota|RESOURCE_EXHAUSTED/i.test(message)) {
+      return Response.json({ error: "The screenshot reader hit its free daily limit. Try again later or tomorrow." }, { status: 429 });
+    }
+    return Response.json({ error: "The screenshot reader had a problem. Try again." }, { status: 502 });
   }
 }

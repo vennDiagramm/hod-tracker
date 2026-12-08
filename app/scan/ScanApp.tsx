@@ -43,6 +43,9 @@ type SaveResult = {
 };
 
 const BATCH = 10;
+/** When Google's reader is busy: wait this many seconds, then try the batch again. */
+const BUSY_WAITS = [10, 20, 40];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const uid = () => Math.random().toString(36).slice(2, 10);
 const newRun = (): RunCard => ({ clientId: uid(), run: null, level: "", maxText: "", shots: [] });
 
@@ -238,21 +241,32 @@ export default function ScanApp({ token }: { token: string }) {
       shots.forEach((s) => updateShot(s.id, { status: "reading" }));
       try {
         const images = await Promise.all(shots.map((s) => compress(s.file)));
-        const res = await fetch("/api/scan/read", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ t: token, kind, images }),
-        });
-        const data = await res.json();
+        let res: Response;
+        let data: { error?: string; readings?: ScreenReading[] };
+        for (let attempt = 0; ; attempt++) {
+          res = await fetch("/api/scan/read", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ t: token, kind, images }),
+          });
+          data = await res.json().catch(() => ({}));
+          if (res.status !== 503 || attempt >= BUSY_WAITS.length) break;
+          // Busy: count down, then send the same batch again.
+          for (let s = BUSY_WAITS[attempt]; s > 0; s--) {
+            setBusy(`Google's reader is busy. Trying batch ${b + 1} of ${batches.length} again in ${s}s…`);
+            await sleep(1000);
+          }
+          setBusy(`Reading batch ${b + 1} of ${batches.length}…`);
+        }
         if (!res.ok) throw new Error(data.error ?? "Reading failed.");
-        const readings: ScreenReading[] = data.readings;
+        const readings: ScreenReading[] = data.readings ?? [];
         shots.forEach((s, i) => {
           const reading = readings.find((r) => r.image === i) ?? null;
           updateShot(s.id, { reading, status: reading ? "done" : "error" });
         });
       } catch (e) {
         shots.forEach((s) => updateShot(s.id, { status: "error" }));
-        setError(`${(e as Error).message} Screenshots marked "!" can be read again.`);
+        setError(`${(e as Error).message} Screenshots marked "!" can be read again: tap Read screenshots again in a few minutes.`);
         if (/limit|expired/i.test((e as Error).message)) break;
       }
     }
