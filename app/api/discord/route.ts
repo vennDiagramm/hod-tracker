@@ -15,6 +15,7 @@ import { handleScan } from "@/lib/commands/scan";
 import { handleRosterListButton } from "@/lib/commands/rosterList";
 import { handleKvk, handleKvkForm } from "@/lib/commands/kvk";
 import { handleBonus } from "@/lib/commands/bonus";
+import { handleRemind } from "@/lib/commands/remind";
 
 // Run this function in Singapore, next to the Firestore database.
 export const preferredRegion = "sin1";
@@ -77,6 +78,7 @@ export async function POST(req: Request) {
     if (name === "scan") return handleScan(interaction);
     if (name === "kvk") return handleKvk(interaction);
     if (name === "bonus") return handleBonus(interaction);
+    if (name === "remind") return handleRemind(interaction);
   }
 
   // 5. Button clicks: the custom_id prefix says which feature owns the button.

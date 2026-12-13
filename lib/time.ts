@@ -70,6 +70,11 @@ export function parseDay(input: string): Day | null {
 export const shiftWeeks = (monday: number, n: number) => monday + n * 7 * DAY_MS;
 
 /** Has this day of the given week fully ended in KT? Past weeks: always; future weeks: never. */
+/** When a day of a week ends in KT, as Unix seconds (for Discord's <t:…> times). */
+export function dayEndUnix(week: string, day: Day): number {
+  return Math.floor((mondayOf(week) + (DAYS.indexOf(day) + 1) * DAY_MS - KT_OFFSET_MS) / 1000);
+}
+
 export function isDayOver(week: string, day: Day, now: Week = currentWeek()): boolean {
   const monday = mondayOf(week);
   if (monday < now.monday) return true;

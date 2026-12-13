@@ -6,8 +6,9 @@
  * One submit applies the action to every name. Names are matched to the roster
  * (in-game name or nickname); anything unclear is listed back, never guessed.
  *
- * Week defaults: results go to LAST week until Saturday reset (KT), because Elixir
- * is on Friday and results come in after it; registrations default to THIS week.
+ * Week defaults: results go to THIS week from Friday (KT), when Elixir is played
+ * (7 PM PHT = Friday morning KT, or 9 AM PHT Saturday = Friday night KT), and to LAST
+ * week Mon–Thu, for late results; registrations default to THIS week.
  * Form id: elixir:register | elixir:results
  */
 import { InteractionResponseType } from "discord-interactions";
@@ -15,7 +16,7 @@ import { reply, isLeader, escapeMd } from "../discord";
 import { listMembers, type Member } from "../roster";
 import { normalize } from "../names";
 import { rankCandidates } from "../match";
-import { currentWeek, dayStatus, mondayOf, shiftWeeks, weekId, weekLabel, weekNumber } from "../time";
+import { currentWeek, dayEndUnix, dayStatus, isDayOver, mondayOf, shiftWeeks, weekId, weekLabel, weekNumber } from "../time";
 import { getWeekData, registerElixirMany, setElixirResultMany, unregisterElixirMany } from "../events";
 import { POINTS, type ElixirRole } from "../points";
 
@@ -39,8 +40,8 @@ function weekOptions(kind: Kind) {
   const now = currentWeek();
   const thisWeek = weekId(now.monday);
   const last = shiftWeeks(now.monday, -1);
-  const beforeSaturday = now.todayIndex < 5; // Mon–Fri KT: this week's Elixir isn't over yet
-  const defaultWeek = kind === "results" && beforeSaturday && weekNumber(last) >= 1 ? weekId(last) : thisWeek;
+  const beforeFriday = now.todayIndex < 4; // Mon–Thu KT: this week's Elixir hasn't happened yet
+  const defaultWeek = kind === "results" && beforeFriday && weekNumber(last) >= 1 ? weekId(last) : thisWeek;
 
   const weeks = [thisWeek, ...(weekNumber(last) >= 1 ? [weekId(last)] : [])];
   return weeks.map((w) => ({
@@ -69,7 +70,7 @@ export function openElixirForm(interaction: any, kind: Kind) {
           type: 3, custom_id: "action", required: true, min_values: 1, max_values: 1, // 3 = dropdown
           options: ACTIONS[kind],
         }),
-        label("Week", kind === "results" ? "Before Saturday reset (KT) this is last week's Elixir." : "Which week's Elixir.", {
+        label("Week", kind === "results" ? "From Friday (KT) this is this week's Elixir; Mon–Thu, last week's." : "Which week's Elixir.", {
           type: 3, custom_id: "week", required: true, min_values: 1, max_values: 1,
           options: weekOptions(kind),
         }),
@@ -164,7 +165,16 @@ export async function handleElixirForm(interaction: any) {
     await setElixirResultMany(week, saved.map((m) => m.id), result);
 
     const icon = result === "joined" ? "🧪" : result === "no-show" ? "🚫" : "🙏";
-    if (saved.length) lines.push(`${icon} ${result === "joined" ? "Joined" : result === "no-show" ? "No-show" : "Excused"} (${saved.length}): ${list(saved)}`);
+    // A Sub who didn't show is never penalized: say "absent (0)", not "No-show".
+    const subsAbsent = result === "no-show" ? saved.filter((m) => data.elixir[m.id]?.role === "sub") : [];
+    const shown = saved.filter((m) => !subsAbsent.includes(m));
+    if (shown.length) lines.push(`${icon} ${result === "joined" ? "Joined" : result === "no-show" ? `No-show, ${POINTS.elixirNoShow}` : "Excused"} (${shown.length}): ${list(shown)}`);
+    if (subsAbsent.length) lines.push(`ℹ️ Subs, so absent (0) instead of a no-show: ${list(subsAbsent)}`);
+    // Mains' −5 only counts once Friday is over in KT: say so, with the time in everyone's own clock.
+    if (result === "no-show" && shown.length && !isDayOver(week, "fri")) {
+      const end = dayEndUnix(week, "fri");
+      lines.push(`⏳ The ${POINTS.elixirNoShow} is on hold until Friday ends in KT: <t:${end}:f> (<t:${end}:R>). Until then they show ⏳ on the list and boards.`);
+    }
     if (notRegistered.length) lines.push(`❓ Not registered, so not saved: ${list(notRegistered)}. Register them first.`);
     if (subsExcused.length) lines.push(`ℹ️ Subs are never penalized, nothing to excuse: ${list(subsExcused)}`);
   }

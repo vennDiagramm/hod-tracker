@@ -107,6 +107,36 @@ const bonusCommand = {
   ],
 };
 
+const remindCommand = {
+  name: "remind",
+  description: "Private reminders from the bot, 30/15/5/2 minutes before",
+  options: [
+    {
+      type: 1, name: "elixir", description: "Elixir Scramble reminders for your group",
+      options: [{
+        type: 3, name: "group", description: "Your Elixir group", required: true,
+        choices: [
+          { name: "+18 KT every week", value: "18" },
+          { name: "+9 / +23 KT taking turns each week", value: "turns" },
+          { name: "Off", value: "off" },
+        ],
+      }],
+    },
+    {
+      type: 1, name: "add", description: "Your own repeating reminder, e.g. Cheese at +22 KT",
+      options: [
+        { type: 3, name: "what", description: "e.g. Cheese", required: true, max_length: 40 },
+        { type: 3, name: "at", description: "KT time, like +22 or 22:30", required: true, max_length: 6 },
+        { type: 4, name: "every", description: "Every how many days (default 1)", min_value: 1, max_value: 14 },
+        { type: 3, name: "start", description: "First one (default: today KT)", choices: [{ name: "Today (KT)", value: "today" }, { name: "Tomorrow (KT)", value: "tomorrow" }] },
+      ],
+    },
+    { type: 1, name: "list", description: "Your reminders and when the next ones are" },
+    { type: 1, name: "remove", description: "Delete one of your own reminders", options: [{ type: 4, name: "number", description: "Number from /remind list", required: true, min_value: 1 }] },
+    { type: 1, name: "test", description: "Get a test DM, to check the bot can reach you" },
+  ],
+};
+
 const commands = [
   { name: "help", description: "The commands you can use" },
   { name: "grade", description: "How points work: AD grades, Cheese Trap, Elixir Scramble" },
@@ -196,6 +226,7 @@ const commands = [
   elixirCommand,
   kvkCommand,
   bonusCommand,
+  remindCommand,
   { name: "scan", description: "Upload AD, Cheese Trap and KvK top 100 screenshots (leadership)" },
 ];
 

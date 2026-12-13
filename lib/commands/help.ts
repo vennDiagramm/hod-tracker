@@ -14,6 +14,7 @@ const EVERYONE = [
   "`/leaderboards-card` Top 30 as a text card.",
   "`/sb` Survival Battle schedule in Kingdom Time and your own time. ◀ ▶ for other days; ⭐ marks slots that also count for AD.",
   "`/ad-guide` All 6 Alliance Duel days: matching Survival Battle slots and what counts any time that day.",
+  "`/remind elixir` · `add` · `list` · `remove` · `test` Private DMs 30, 15, 5 and 2 minutes before Elixir (pick your group) or your own repeating reminder, like Cheese at +22 KT.",
   "`/grade` How points work: AD grades, Cheese Trap, Elixir Scramble, KvK, Dragon Points.",
   "`/help` This list.",
 ];
