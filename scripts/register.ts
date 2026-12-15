@@ -141,6 +141,26 @@ const remindCommand = {
   ],
 };
 
+const requestNumber = { type: 4, name: "number", description: "Request number, e.g. 12", required: true, autocomplete: true, min_value: 1 };
+const shopCommand = {
+  name: "shop",
+  description: "Caravan shop: spend Dragon Points on VIP, Driver or Epic Pass",
+  options: [
+    { type: 1, name: "request", description: "Form: ask for a caravan seat (for you or a member not on Discord)" },
+    { type: 1, name: "mine", description: "Your requests and where they stand" },
+    { type: 1, name: "cancel", description: "Cancel a request you made", options: [requestNumber] },
+    { type: 1, name: "queue", description: "Everyone waiting, oldest first (leadership)" },
+    {
+      type: 1, name: "approve", description: "Approve: the Dragon Points come off (leadership)",
+      options: [requestNumber, { type: 3, name: "payer", description: "Only if someone else pays it all (default: as requested)", autocomplete: true }],
+    },
+    {
+      type: 1, name: "decline", description: "Turn a request down (leadership)",
+      options: [requestNumber, { type: 3, name: "reason", description: "Why (they get it by DM)", max_length: 120 }],
+    },
+  ],
+};
+
 const commands = [
   { name: "help", description: "The commands you can use" },
   { name: "grade", description: "How points work: AD grades, Cheese Trap, Elixir Scramble" },
@@ -231,6 +251,7 @@ const commands = [
   kvkCommand,
   bonusCommand,
   remindCommand,
+  shopCommand,
   { name: "scan", description: "Upload AD, Cheese Trap and KvK top 100 screenshots (leadership)" },
 ];
 

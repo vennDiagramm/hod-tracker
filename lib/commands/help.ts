@@ -14,6 +14,7 @@ const EVERYONE = [
   "`/leaderboards-card` Top 30 as a text card.",
   "`/sb` Survival Battle schedule in Kingdom Time and your own time. ◀ ▶ for other days; ⭐ marks slots that also count for AD.",
   "`/ad-guide` All 6 Alliance Duel days: matching Survival Battle slots and what counts any time that day.",
+  "`/shop request` Ask for a caravan seat with Dragon Points (VIP 400 · Driver 1,000 · Epic Pass 1,400). `/shop mine` · `cancel` to follow it.",
   "`/remind elixir` · `add` · `list` · `remove` · `test` Private DMs 30, 15, 5 and 2 minutes before Elixir (pick your group) or your own repeating reminder, like Cheese at +22 KT.",
   "`/grade` How points work: AD grades, Cheese Trap, Elixir Scramble, KvK, Dragon Points.",
   "`/help` This list.",
@@ -22,6 +23,7 @@ const EVERYONE = [
 const LEADERS = [
   "`/scan` Upload AD, Cheese Trap and KvK top 100 screenshots, check names, save.",
   "`/kvk record` · `list` Pop-up form: Took part (+20) or Top 100 (+30) for many names at once.",
+  "`/shop queue` · `approve` · `decline` The caravan shop line, oldest first: approve takes the Dragon Points (pick a payer if the note says so).",
   "`/bonus give` · `undo` · `list` Bonus Dragon Points with a reason (e.g. +10 most votes).",
   "`/roster-manage` Roster page: add, remove, restore members, edit nicknames.",
   "`/members` The roster A–Z.",

@@ -1,0 +1,116 @@
+/**
+ * Caravan shop requests: a queue at the shop counter.
+ *   A member fills the /shop request form (for themselves, or for a member who isn't on Discord).
+ *   Leaders see the queue, oldest first, and approve: only then do Dragon Points come off.
+ * Epic Pass can name a partner (the VIP) and split the cost in half; otherwise the buyer pays all.
+ * A leader can also pick one payer when approving (e.g. the note says the partner pays).
+ * Server only.
+ */
+import { db } from "./firebase";
+import { getBalances, getPrices, ITEMS, type Item } from "./dragonPoints";
+
+export type RequestStatus = "pending" | "approved" | "declined" | "cancelled";
+export type Payer = { memberId: string; cost: number };
+
+export type ShopRequest = {
+  id: string;
+  n: number;              // request number shown to everyone: #12
+  by: string;             // Discord user id of whoever filled the form
+  byName: string;         // their Discord name
+  buyerId: string;        // roster member the request is for
+  partnerId?: string;     // Epic Pass only: the VIP they pick
+  split: boolean;         // Epic Pass only: buyer and partner pay half each
+  item: Item;
+  cost: number;           // price when requested
+  note: string;
+  status: RequestStatus;
+  at: number;
+  decidedBy?: string;
+  decidedAt?: number;
+  reason?: string;        // why it was declined
+  payers?: Payer[];       // who paid, once approved
+};
+
+const requests = () => db.collection("shopRequests");
+const counter = () => db.collection("settings").doc("shopCounter");
+const purchases = () => db.collection("purchases");
+
+/** Who pays what: buyer pays all, or half each when split (the buyer covers an odd point). */
+export function payersFor(r: Pick<ShopRequest, "buyerId" | "partnerId" | "split" | "cost">, payerOverride?: string): Payer[] {
+  if (payerOverride) return [{ memberId: payerOverride, cost: r.cost }];
+  if (r.split && r.partnerId) {
+    const half = Math.floor(r.cost / 2);
+    return [{ memberId: r.buyerId, cost: r.cost - half }, { memberId: r.partnerId, cost: half }];
+  }
+  return [{ memberId: r.buyerId, cost: r.cost }];
+}
+
+export async function createRequest(input: Omit<ShopRequest, "id" | "n" | "status" | "at" | "cost">): Promise<ShopRequest> {
+  const cost = (await getPrices())[input.item] ?? 0;
+  const ref = requests().doc();
+  const at = Date.now();
+  const n = await db.runTransaction(async (tx) => {
+    const next = (((await tx.get(counter())).data()?.last as number) ?? 0) + 1;
+    tx.set(counter(), { last: next });
+    const data: Omit<ShopRequest, "id"> = { ...input, n: next, cost, status: "pending", at };
+    if (!input.partnerId) delete (data as Partial<ShopRequest>).partnerId;
+    tx.set(ref, data);
+    return next;
+  });
+  return { ...input, id: ref.id, n, cost, status: "pending", at };
+}
+
+export async function listRequests(): Promise<ShopRequest[]> {
+  const snap = await requests().get();
+  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ShopRequest, "id">) })).sort((a, b) => a.n - b.n);
+}
+
+export const pendingRequests = async () => (await listRequests()).filter((r) => r.status === "pending");
+
+export async function getRequest(n: number): Promise<ShopRequest | null> {
+  const snap = await requests().where("n", "==", n).limit(1).get();
+  const d = snap.docs[0];
+  return d ? { id: d.id, ...(d.data() as Omit<ShopRequest, "id">) } : null;
+}
+
+export type ApproveResult =
+  | { ok: true; request: ShopRequest; payers: (Payer & { before: number; after: number })[] }
+  | { ok: false; reason: "missing" | "not-pending" }
+  | { ok: false; reason: "short"; short: (Payer & { balance: number })[] };
+
+/** Approves a request: checks every payer can afford their part, then takes the points. */
+export async function approveRequest(n: number, by: string, payerOverride?: string): Promise<ApproveResult> {
+  const r = await getRequest(n);
+  if (!r) return { ok: false, reason: "missing" };
+  if (r.status !== "pending") return { ok: false, reason: "not-pending" };
+
+  const payers = payersFor(r, payerOverride);
+  const balances = await getBalances();
+  const balanceOf = (id: string) => balances.find((b) => b.member.id === id)?.balance ?? 0;
+  const short = payers.map((p) => ({ ...p, balance: balanceOf(p.memberId) })).filter((p) => p.balance < p.cost);
+  if (short.length) return { ok: false, reason: "short", short };
+
+  const at = Date.now();
+  const batch = db.batch();
+  for (const p of payers) {
+    batch.set(purchases().doc(), { memberId: p.memberId, item: r.item, cost: p.cost, by, at, request: r.n });
+  }
+  batch.update(requests().doc(r.id), { status: "approved", decidedBy: by, decidedAt: at, payers });
+  await batch.commit();
+
+  return {
+    ok: true,
+    request: { ...r, status: "approved", payers },
+    payers: payers.map((p) => ({ ...p, before: balanceOf(p.memberId), after: balanceOf(p.memberId) - p.cost })),
+  };
+}
+
+/** Declines (leaders) or cancels (the requester) a pending request. */
+export async function closeRequest(n: number, status: "declined" | "cancelled", by: string, reason = "") {
+  const r = await getRequest(n);
+  if (!r || r.status !== "pending") return null;
+  await requests().doc(r.id).update({ status, decidedBy: by, decidedAt: Date.now(), ...(reason ? { reason } : {}) });
+  return { ...r, status };
+}
+
+export const itemName = (item: Item) => ITEMS[item];
