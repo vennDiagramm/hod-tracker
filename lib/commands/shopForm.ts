@@ -6,17 +6,18 @@
  *   queue     (leadership) everyone waiting, oldest first, with balances and notes
  *   approve   (leadership) points come off: buyer pays all, half each if split, or a payer you pick
  *   decline   (leadership) with a reason; the requester gets a DM
- * Form id: shop:request
+ * Form id: shop:request · "Did you mean …?" buttons: shopdraft:<yes|no>:<draft id>
  */
 import { InteractionResponseType } from "discord-interactions";
-import { reply, isLeader, escapeMd, whoIs } from "../discord";
+import { reply, isLeader, escapeMd, whoIs, replyWithButtons, button, update } from "../discord";
 import { listMembers, resolveMember, type Member } from "../roster";
 import { getBalances, getPrices, ITEMS, isItem, type Item } from "../dragonPoints";
 import { sendDm } from "../reminders";
 import {
   approveRequest, closeRequest, createRequest, getRequest, listRequests, payersFor, pendingRequests,
-  type ShopRequest,
+  saveDraft, takeDraft, type Draft, type Pays, type ShopRequest,
 } from "../shopRequests";
+import { rankCandidates } from "../match";
 import { formValues, matchNames } from "./elixirForm";
 import { handleRosterAutocomplete } from "./roster";
 
@@ -24,12 +25,19 @@ const userOf = (interaction: any) => interaction.member?.user ?? interaction.use
 const dp = (n: number) => `${n.toLocaleString("en-US")} DP`;
 const ago = (ms: number) => `<t:${Math.floor(ms / 1000)}:R>`;
 
-/** One name typed in a form box → exactly one roster member, or a message why not. */
-function matchOne(text: string, members: Member[]): { member?: Member; problem?: string } {
+/**
+ * One name typed in a form box →
+ *   member   a clear match
+ *   suggest  a close guess, to ask "Did you mean …?"
+ *   problem  nothing close, or more than one name
+ */
+function matchOne(text: string, members: Member[]): { member?: Member; suggest?: Member; problem?: string } {
   const { found, unclear } = matchNames(text, members);
   if (found.length === 1 && !unclear.length) return { member: found[0] };
   if (found.length > 1) return { problem: `"${escapeMd(text)}" looks like more than one name. Type just one.` };
-  return { problem: `I couldn't find ${unclear[0] ?? `"${escapeMd(text)}"`} on the roster. Check the spelling and try again.` };
+  const [best] = rankCandidates(text, members, 1);
+  if (best && best.score >= 60) return { suggest: best.member };
+  return { problem: `I couldn't find "${escapeMd(text)}" on the roster. Check the spelling and try again.` };
 }
 
 function describe(r: ShopRequest, name: (id: string) => string): string {
@@ -59,11 +67,11 @@ async function openForm() {
         label("Partner (Epic Pass only)", "The VIP you pick. Leave empty for VIP or Driver.", {
           type: 4, custom_id: "partner", style: 1, required: false, max_length: 40,
         }),
-        label("Split the cost? (Epic Pass only)", "Not picked = the buyer pays everything.", {
-          type: 3, custom_id: "split", required: false, min_values: 0, max_values: 1,
+        label("Who pays? (Epic Pass only)", "Leave empty: the buyer pays everything.", {
+          type: 3, custom_id: "pays", required: false, min_values: 0, max_values: 1,
           options: [
-            { label: "No, the buyer pays everything", value: "no" },
-            { label: "Yes, half each", value: "yes" },
+            { label: "We split (half each)", value: "split" },
+            { label: "Partner pays everything", value: "partner" },
           ],
         }),
         label("Note for leaders", "Optional, e.g. \"my partner pays\".", {
@@ -74,53 +82,84 @@ async function openForm() {
   });
 }
 
-/** The submitted form: check it, save the request, give a receipt. */
+/** The submitted form: check it, then save it, or first ask "Did you mean …?". */
 export async function handleShopForm(interaction: any) {
   const v = formValues(interaction);
   const item = v.item;
   if (!isItem(item)) return reply("❓ Pick a package.");
   const partnerText = (v.partner ?? "").trim();
-  const split = v.split === "yes";
+  const pays: Pays = v.pays === "split" || v.pays === "partner" ? v.pays : "buyer";
 
   if (item !== "epic" && partnerText) {
     return reply("❌ A partner only goes with the **Epic Pass**. Pick Epic Pass, or leave the partner box empty. Nothing was saved.");
   }
-  if (item !== "epic" && split) {
-    return reply("❌ Splitting the cost only goes with the **Epic Pass**. Nothing was saved.");
+  if (item !== "epic" && pays !== "buyer") {
+    return reply("❌ \"Who pays\" only goes with the **Epic Pass**. Nothing was saved.");
   }
-  if (split && !partnerText) {
-    return reply("❌ To split the cost, name your partner (the VIP). Nothing was saved.");
+  if (pays !== "buyer" && !partnerText) {
+    return reply("❌ \"We split\" and \"Partner pays\" need a partner (the VIP). Nothing was saved.");
   }
 
   const members = await listMembers();
   const buyer = matchOne(v.name ?? "", members);
-  if (!buyer.member) return reply(`❌ ${buyer.problem} Nothing was saved.`);
-  let partner: Member | undefined;
-  if (partnerText) {
-    const p = matchOne(partnerText, members);
-    if (!p.member) return reply(`❌ Partner: ${p.problem} Nothing was saved.`);
-    if (p.member.id === buyer.member.id) return reply("❌ The partner has to be someone else. Nothing was saved.");
-    partner = p.member;
-  }
+  if (buyer.problem) return reply(`❌ ${buyer.problem} Nothing was saved.`);
+  const partner = partnerText ? matchOne(partnerText, members) : null;
+  if (partner?.problem) return reply(`❌ Partner: ${partner.problem} Nothing was saved.`);
+
+  const buyerM = (buyer.member ?? buyer.suggest)!;
+  const partnerM = partner ? (partner.member ?? partner.suggest)! : undefined;
+  if (partnerM && partnerM.id === buyerM.id) return reply("❌ The partner has to be someone else. Nothing was saved.");
 
   const user = userOf(interaction);
-  const r = await createRequest({
+  const draft: Draft = {
     by: user.id,
     byName: user.global_name ?? user.username ?? "?",
-    buyerId: buyer.member.id,
-    ...(partner ? { partnerId: partner.id } : {}),
-    split,
+    buyerId: buyerM.id,
+    ...(partnerM ? { partnerId: partnerM.id } : {}),
+    pays,
     item,
     note: (v.note ?? "").trim(),
-  });
+  };
 
+  // A name was only a close guess: ask before saving anything.
+  if (buyer.suggest || partner?.suggest) {
+    const asks = [
+      ...(buyer.suggest ? [`**${escapeMd(buyer.suggest.name)}** for "${escapeMd(v.name ?? "")}"`] : []),
+      ...(partner?.suggest ? [`**${escapeMd(partner.suggest.name)}** for "${escapeMd(partnerText)}" (partner)`] : []),
+    ];
+    const id = await saveDraft(draft);
+    return replyWithButtons(`❓ Did you mean ${asks.join(" and ")}?`, [
+      button("Yes, that's right", `shopdraft:yes:${id}`, 3),
+      button("No", `shopdraft:no:${id}`, 4),
+    ]);
+  }
+
+  return reply(await finishRequest(draft, members));
+}
+
+/** The Yes / No buttons under "Did you mean …?". */
+export async function handleShopDraftButton(interaction: any) {
+  const [, answer, id] = String(interaction.data.custom_id).split(":");
+  const user = userOf(interaction);
+  const draft = await takeDraft(id);
+  if (!draft) return update("ℹ️ That was already answered.");
+  if (draft.by !== user.id) return update("🔒 Only whoever filled the form can answer.");
+  if (answer !== "yes") return update("↩️ Nothing was saved. Run /shop request again and check the spelling.");
+  const { at: _at, ...rest } = draft;
+  void _at;
+  return update(await finishRequest(rest, await listMembers()));
+}
+
+/** Saves the request and writes the receipt. */
+async function finishRequest(draft: Draft, members: Member[]): Promise<string> {
+  const r = await createRequest(draft);
   const [balances, queue] = await Promise.all([getBalances(), pendingRequests()]);
   const balanceOf = (id: string) => balances.find((b) => b.member.id === id)?.balance ?? 0;
   const name = (id: string) => members.find((m) => m.id === id)?.name ?? "?";
   const lines = [
     `🧾 **Receipt · request #${r.n}**`,
-    `**${ITEMS[item]}** · ${dp(r.cost)}`,
-    `For: **${escapeMd(buyer.member.name)}**${partner ? ` · VIP: **${escapeMd(partner.name)}**` : ""}`,
+    `**${ITEMS[r.item]}** · ${dp(r.cost)}`,
+    `For: **${escapeMd(name(r.buyerId))}**${r.partnerId ? ` · VIP: **${escapeMd(name(r.partnerId))}**` : ""}`,
     ...payersFor(r).map((p) => {
       const bal = balanceOf(p.memberId);
       const ok = bal >= p.cost;
@@ -130,7 +169,7 @@ export async function handleShopForm(interaction: any) {
     `Place in line: **${queue.findIndex((q) => q.n === r.n) + 1}** of ${queue.length}. Leaders approve in order; nothing is taken until then.`,
     `-# Changed your mind? /shop cancel number: ${r.n}`,
   ];
-  return reply(lines.join("\n"));
+  return lines.join("\n");
 }
 
 // ---- Commands ---------------------------------------------------------------------

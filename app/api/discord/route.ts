@@ -16,7 +16,7 @@ import { handleRosterListButton } from "@/lib/commands/rosterList";
 import { handleKvk, handleKvkForm } from "@/lib/commands/kvk";
 import { handleBonus } from "@/lib/commands/bonus";
 import { handleRemind } from "@/lib/commands/remind";
-import { handleShopAutocomplete, handleShopCommand, handleShopForm } from "@/lib/commands/shopForm";
+import { handleShopAutocomplete, handleShopCommand, handleShopDraftButton, handleShopForm } from "@/lib/commands/shopForm";
 
 // Run this function in Singapore, next to the Firestore database.
 export const preferredRegion = "sin1";
@@ -92,6 +92,7 @@ export async function POST(req: Request) {
     if (customId.startsWith("lb:")) return handleLeaderboardButton(interaction);
     if (customId.startsWith("bd:")) return handleBoardButton(interaction);
     if (customId.startsWith("sb:")) return handleSbButton(interaction);
+    if (customId.startsWith("shopdraft:")) return handleShopDraftButton(interaction);
   }
 
   // 6. Submitted pop-up forms.

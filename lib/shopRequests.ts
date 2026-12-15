@@ -2,7 +2,8 @@
  * Caravan shop requests: a queue at the shop counter.
  *   A member fills the /shop request form (for themselves, or for a member who isn't on Discord).
  *   Leaders see the queue, oldest first, and approve: only then do Dragon Points come off.
- * Epic Pass can name a partner (the VIP) and split the cost in half; otherwise the buyer pays all.
+ * Epic Pass can name a partner (the VIP); then "split" = half each, "partner" = the partner pays all.
+ * Nothing picked = the buyer pays all.
  * A leader can also pick one payer when approving (e.g. the note says the partner pays).
  * Server only.
  */
@@ -11,6 +12,7 @@ import { getBalances, getPrices, ITEMS, type Item } from "./dragonPoints";
 
 export type RequestStatus = "pending" | "approved" | "declined" | "cancelled";
 export type Payer = { memberId: string; cost: number };
+export type Pays = "buyer" | "split" | "partner";
 
 export type ShopRequest = {
   id: string;
@@ -19,7 +21,8 @@ export type ShopRequest = {
   byName: string;         // their Discord name
   buyerId: string;        // roster member the request is for
   partnerId?: string;     // Epic Pass only: the VIP they pick
-  split: boolean;         // Epic Pass only: buyer and partner pay half each
+  pays: Pays;             // who pays: buyer (default), split (half each), partner (all)
+  split?: boolean;        // older requests: true = half each
   item: Item;
   cost: number;           // price when requested
   note: string;
@@ -35,10 +38,12 @@ const requests = () => db.collection("shopRequests");
 const counter = () => db.collection("settings").doc("shopCounter");
 const purchases = () => db.collection("purchases");
 
-/** Who pays what: buyer pays all, or half each when split (the buyer covers an odd point). */
-export function payersFor(r: Pick<ShopRequest, "buyerId" | "partnerId" | "split" | "cost">, payerOverride?: string): Payer[] {
+/** Who pays what: buyer pays all, half each (the buyer covers an odd point), or the partner pays all. */
+export function payersFor(r: Pick<ShopRequest, "buyerId" | "partnerId" | "cost"> & { pays?: Pays; split?: boolean }, payerOverride?: string): Payer[] {
   if (payerOverride) return [{ memberId: payerOverride, cost: r.cost }];
-  if (r.split && r.partnerId) {
+  const pays: Pays = r.pays ?? (r.split ? "split" : "buyer");
+  if (pays === "partner" && r.partnerId) return [{ memberId: r.partnerId, cost: r.cost }];
+  if (pays === "split" && r.partnerId) {
     const half = Math.floor(r.cost / 2);
     return [{ memberId: r.buyerId, cost: r.cost - half }, { memberId: r.partnerId, cost: half }];
   }
@@ -114,3 +119,22 @@ export async function closeRequest(n: number, status: "declined" | "cancelled", 
 }
 
 export const itemName = (item: Item) => ITEMS[item];
+
+// ---- Drafts: a form waiting for "Did you mean …?" --------------------------------------
+
+export type Draft = Omit<ShopRequest, "id" | "n" | "status" | "at" | "cost">;
+const drafts = () => db.collection("shopDrafts");
+
+export async function saveDraft(d: Draft): Promise<string> {
+  const ref = await drafts().add({ ...d, at: Date.now() });
+  return ref.id;
+}
+
+/** Takes a draft out (it's used once, by Yes or No). */
+export async function takeDraft(id: string): Promise<(Draft & { at: number }) | null> {
+  const ref = drafts().doc(id);
+  const snap = await ref.get();
+  if (!snap.exists) return null;
+  await ref.delete();
+  return snap.data() as Draft & { at: number };
+}
