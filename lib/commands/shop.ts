@@ -7,7 +7,9 @@
  */
 import { reply, escapeMd, whoIs } from "../discord";
 import { resolveMember } from "../roster";
-import { ITEMS, buy, getBalances, getPrices, isItem, setPrice, undoLastPurchase } from "../dragonPoints";
+import { ITEMS, buy, getBalances, getPrices, isItem, listPurchases, setPrice, trackedWeeks, undoLastPurchase } from "../dragonPoints";
+import { weekStandings } from "../standings";
+import { weekNumber, mondayOf } from "../time";
 
 export async function handleShop(interaction: any) {
   const sub = interaction.data.options?.[0];
@@ -49,7 +51,18 @@ export async function handleShop(interaction: any) {
   if (sub?.name === "balance") {
     const b = (await getBalances()).find((x) => x.member.id === member.id);
     if (!b) return reply(`ℹ️ ${who} isn't an active member.`);
-    return reply(`🐉 ${who} · #${b.rank} · earned ${b.earned} · spent ${b.spent} · **${b.balance} DP**`);
+    // Week by week, so the math can be checked: W1 90 · W2 130 · W3 160 · spent 0 = 380
+    const weeks = trackedWeeks();
+    const perWeek = await Promise.all(weeks.map(async (w) =>
+      (await weekStandings(w, false, "total")).find((s) => s.member.id === member.id)?.points ?? 0));
+    const parts = weeks.map((w, i) => `W${weekNumber(mondayOf(w))} ${perWeek[i]}`).join(" · ");
+    const bought = (await listPurchases()).filter((p) => p.memberId === member.id)
+      .map((p) => `${ITEMS[p.item]} −${p.cost}`);
+    return reply(
+      `🐉 ${who} · #${b.rank} · **${b.balance} DP**\n` +
+      `${parts} = earned ${b.earned}\n` +
+      `spent ${b.spent}${bought.length ? ` (${bought.join(", ")})` : ""}`,
+    );
   }
 
   return reply("Unknown shop command.");

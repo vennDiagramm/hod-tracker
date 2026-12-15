@@ -141,23 +141,23 @@ const remindCommand = {
   ],
 };
 
-const requestNumber = { type: 4, name: "number", description: "Request number, e.g. 12", required: true, autocomplete: true, min_value: 1 };
-const shopCommand = {
-  name: "shop",
+const ticketOption = { type: 4, name: "ticket", description: "Pick from the list (or type the ticket number)", required: true, autocomplete: true, min_value: 1 };
+const caravanCommand = {
+  name: "caravan",
   description: "Caravan shop: spend Dragon Points on VIP, Driver or Epic Pass",
   options: [
-    { type: 1, name: "request", description: "Form: ask for a caravan seat (for you or a member not on Discord)" },
-    { type: 1, name: "mine", description: "Your requests and where they stand" },
-    { type: 1, name: "cancel", description: "Cancel a request you made", options: [requestNumber] },
-    { type: 1, name: "queue", description: "Everyone waiting, oldest first (leadership)" },
-    {
-      type: 1, name: "approve", description: "Approve: the Dragon Points come off (leadership)",
-      options: [requestNumber, { type: 3, name: "payer", description: "Only if someone else pays it all (default: as requested)", autocomplete: true }],
-    },
-    {
-      type: 1, name: "decline", description: "Turn a request down (leadership)",
-      options: [requestNumber, { type: 3, name: "reason", description: "Why (they get it by DM)", max_length: 120 }],
-    },
+    { type: 1, name: "request", description: "Form: ask for a seat (for you, or a member not on Discord)" },
+    { type: 1, name: "status", description: "Your requests and your place in line" },
+    { type: 1, name: "cancel", description: "Cancel a request you made", options: [ticketOption] },
+  ],
+};
+const caravanAdminCommand = {
+  name: "caravan-admin",
+  description: "Caravan shop queue: review, approve, decline (leadership)",
+  default_member_permissions: "0", // hidden: allow the leader role in Server Settings → Integrations
+  options: [
+    { type: 1, name: "queue", description: "Everyone waiting, in order, with a review dropdown" },
+    { type: 1, name: "review", description: "One request: Approve · Decline · Someone else pays", options: [ticketOption] },
   ],
 };
 
@@ -251,7 +251,8 @@ const commands = [
   kvkCommand,
   bonusCommand,
   remindCommand,
-  shopCommand,
+  caravanCommand,
+  caravanAdminCommand,
   { name: "scan", description: "Upload AD, Cheese Trap and KvK top 100 screenshots (leadership)" },
 ];
 

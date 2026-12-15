@@ -1,6 +1,6 @@
 /**
  * Caravan shop requests: a queue at the shop counter.
- *   A member fills the /shop request form (for themselves, or for a member who isn't on Discord).
+ *   A member fills the /caravan request form (for themselves, or for a member who isn't on Discord).
  *   Leaders see the queue, oldest first, and approve: only then do Dragon Points come off.
  * Epic Pass can name a partner (the VIP); then "split" = half each, "partner" = the partner pays all.
  * Nothing picked = the buyer pays all.

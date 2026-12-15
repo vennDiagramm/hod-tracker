@@ -1,16 +1,18 @@
 /**
- * /shop: the caravan shop counter.
- *   request   (everyone)   pop-up form → a numbered request and a private receipt
- *   mine      (everyone)   your requests and where they stand
- *   cancel    (requester or leadership)
- *   queue     (leadership) everyone waiting, oldest first, with balances and notes
- *   approve   (leadership) points come off: buyer pays all, half each if split, or a payer you pick
- *   decline   (leadership) with a reason; the requester gets a DM
- * Form id: shop:request · "Did you mean …?" buttons: shopdraft:<yes|no>:<draft id>
+ * The caravan shop: spend Dragon Points on Caravan VIP, Driver or Epic Pass.
+ *   /caravan request         (everyone) pop-up form → a ticket and a private receipt
+ *   /caravan status          (everyone) your requests and your place in line
+ *   /caravan cancel ticket   (everyone) only requests you made yourself
+ *   /caravan-admin queue     (leadership) everyone waiting, with a "Review a request…" dropdown
+ *   /caravan-admin review    (leadership) a card: Approve · Decline (reason) · Someone else pays
+ * Tickets never change (so "approve #2" always means the same request);
+ * the place in line is what moves up when someone ahead is done.
+ * Ids: shop:request (form) · shopdraft:<yes|no>:<id> · cv:<pick|ok|no|payer|okpay>:<ticket>[:<payer>]
+ *      cvdecline:<ticket> · cvpayer:<ticket> (small forms from the review card)
  */
 import { InteractionResponseType } from "discord-interactions";
 import { reply, isLeader, escapeMd, whoIs, replyWithButtons, button, update } from "../discord";
-import { listMembers, resolveMember, type Member } from "../roster";
+import { listMembers, type Member } from "../roster";
 import { getBalances, getPrices, ITEMS, isItem, type Item } from "../dragonPoints";
 import { sendDm } from "../reminders";
 import {
@@ -19,7 +21,6 @@ import {
 } from "../shopRequests";
 import { rankCandidates } from "../match";
 import { formValues, matchNames } from "./elixirForm";
-import { handleRosterAutocomplete } from "./roster";
 
 const userOf = (interaction: any) => interaction.member?.user ?? interaction.user;
 const dp = (n: number) => `${n.toLocaleString("en-US")} DP`;
@@ -43,7 +44,7 @@ function matchOne(text: string, members: Member[]): { member?: Member; suggest?:
 function describe(r: ShopRequest, name: (id: string) => string): string {
   const who = r.partnerId ? `${escapeMd(name(r.buyerId))} + ${escapeMd(name(r.partnerId))} (VIP)` : escapeMd(name(r.buyerId));
   const pay = payersFor(r).map((p) => `${escapeMd(name(p.memberId))} ${dp(p.cost)}`).join(" · ");
-  return `**#${r.n}** · ${ITEMS[r.item]} · ${who}\n-# pays: ${pay}${r.note ? ` · 📝 ${escapeMd(r.note)}` : ""} · by ${escapeMd(r.byName)} ${ago(r.at)}`;
+  return `${ITEMS[r.item]} · ${who}\n-# ticket #${r.n} · pays: ${pay}${r.note ? ` · 📝 ${escapeMd(r.note)}` : ""} · by ${escapeMd(r.byName)} ${ago(r.at)}`;
 }
 
 // ---- The form ---------------------------------------------------------------------
@@ -144,7 +145,7 @@ export async function handleShopDraftButton(interaction: any) {
   const draft = await takeDraft(id);
   if (!draft) return update("ℹ️ That was already answered.");
   if (draft.by !== user.id) return update("🔒 Only whoever filled the form can answer.");
-  if (answer !== "yes") return update("↩️ Nothing was saved. Run /shop request again and check the spelling.");
+  if (answer !== "yes") return update("↩️ Nothing was saved. Run /caravan request again and check the spelling.");
   const { at: _at, ...rest } = draft;
   void _at;
   return update(await finishRequest(rest, await listMembers()));
@@ -157,7 +158,7 @@ async function finishRequest(draft: Draft, members: Member[]): Promise<string> {
   const balanceOf = (id: string) => balances.find((b) => b.member.id === id)?.balance ?? 0;
   const name = (id: string) => members.find((m) => m.id === id)?.name ?? "?";
   const lines = [
-    `🧾 **Receipt · request #${r.n}**`,
+    `🧾 **Receipt** · you're **${ordinal(placeOf(queue, r.n))} in line** · ticket #${r.n}`,
     `**${ITEMS[r.item]}** · ${dp(r.cost)}`,
     `For: **${escapeMd(name(r.buyerId))}**${r.partnerId ? ` · VIP: **${escapeMd(name(r.partnerId))}**` : ""}`,
     ...payersFor(r).map((p) => {
@@ -166,106 +167,221 @@ async function finishRequest(draft: Draft, members: Member[]): Promise<string> {
       return `${ok ? "✅" : "⚠️"} ${escapeMd(name(p.memberId))} pays ${dp(p.cost)} · has ${dp(bal)}${ok ? ` → ${dp(bal - p.cost)} after` : ` (short by ${dp(p.cost - bal)})`}`;
     }),
     ...(r.note ? [`📝 ${escapeMd(r.note)}`] : []),
-    `Place in line: **${queue.findIndex((q) => q.n === r.n) + 1}** of ${queue.length}. Leaders approve in order; nothing is taken until then.`,
-    `-# Changed your mind? /shop cancel number: ${r.n}`,
+    `Leaders approve in order; nothing is taken until then. /caravan status shows your place.`,
+    `-# Changed your mind? /caravan cancel ticket: ${r.n}`,
   ];
   return lines.join("\n");
 }
 
 // ---- Commands ---------------------------------------------------------------------
 
-export async function handleShopCommand(interaction: any) {
+const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+const ICON = { pending: "⏳", approved: "✅", declined: "❌", cancelled: "↩️" } as const;
+
+/** Place in line (1 = next) for a waiting request, from the queue. */
+const placeOf = (queue: ShopRequest[], n: number) => queue.findIndex((q) => q.n === n) + 1;
+
+// ---- /caravan (everyone) ------------------------------------------------------------
+
+export async function handleCaravan(interaction: any) {
   const sub = interaction.data.options?.[0];
   const opt = (n: string) => sub?.options?.find((o: any) => o.name === n)?.value;
   const user = userOf(interaction);
-  const leader = isLeader(interaction);
 
   if (sub?.name === "request") return openForm();
 
-  const members = await listMembers(true);
+  const [members, all] = await Promise.all([listMembers(true), listRequests()]);
   const name = (id: string) => members.find((m) => m.id === id)?.name ?? "?";
+  const queue = all.filter((r) => r.status === "pending");
 
-  if (sub?.name === "mine") {
-    const mine = (await listRequests()).filter((r) => r.by === user.id).slice(-10);
-    if (!mine.length) return reply("No requests yet. Make one with /shop request.");
-    const icon = { pending: "⏳", approved: "✅", declined: "❌", cancelled: "↩️" } as const;
-    return reply(`🧾 **Your requests**\n${mine.map((r) =>
-      `${icon[r.status]} ${describe(r, name)}${r.reason ? `\n-# reason: ${escapeMd(r.reason)}` : ""}`).join("\n")}`.slice(0, 1990));
+  if (sub?.name === "status") {
+    const mine = all.filter((r) => r.by === user.id).slice(-10).reverse();
+    if (!mine.length) return reply("No requests yet. Make one with /caravan request.");
+    return reply(`🧾 **Your caravan requests**\n${mine.map((r) => {
+      const where = r.status === "pending" ? `**${ordinal(placeOf(queue, r.n))} in line**` : r.status;
+      return `${ICON[r.status]} ${where} · ${describe(r, name)}${r.reason ? `\n-# reason: ${escapeMd(r.reason)}` : ""}`;
+    }).join("\n")}`.slice(0, 1990));
   }
 
   if (sub?.name === "cancel") {
-    const r = await getRequest(Number(opt("number")));
-    if (!r || r.status !== "pending") return reply("❓ No waiting request with that number.");
-    if (r.by !== user.id && !leader) return reply("🔒 Only whoever made the request (or leadership) can cancel it.");
+    const r = await getRequest(Number(opt("ticket")));
+    if (!r || r.status !== "pending") return reply("❓ No waiting request with that ticket.");
+    if (r.by !== user.id) return reply("🔒 You can only cancel requests you made yourself.");
     await closeRequest(r.n, "cancelled", whoIs(interaction));
-    return reply(`↩️ Request **#${r.n}** (${ITEMS[r.item]} for ${escapeMd(name(r.buyerId))}) cancelled.`);
+    return reply(`↩️ Cancelled ticket #${r.n} · ${ITEMS[r.item]} for ${escapeMd(name(r.buyerId))}.`);
   }
 
-  if (!leader) return reply("🔒 Only leadership can see the queue and approve.");
-
-  if (sub?.name === "queue") {
-    const [queue, balances] = await Promise.all([pendingRequests(), getBalances()]);
-    if (!queue.length) return reply("🛒 Nobody is waiting.");
-    const balanceOf = (id: string) => balances.find((b) => b.member.id === id)?.balance ?? 0;
-    const lines = queue.map((r, i) => {
-      const can = payersFor(r).every((p) => balanceOf(p.memberId) >= p.cost);
-      const bal = payersFor(r).map((p) => `${escapeMd(name(p.memberId))} has ${dp(balanceOf(p.memberId))}`).join(", ");
-      return `${i + 1}. ${can ? "🟢" : "🔴"} ${describe(r, name)}\n-# ${bal}`;
-    });
-    return reply(`🛒 **Caravan shop queue** (oldest first · 🟢 can afford · 🔴 short)\n${lines.join("\n")}\n-# /shop approve number · /shop decline number`.slice(0, 1990));
-  }
-
-  if (sub?.name === "approve") {
-    let payer: string | undefined;
-    if (opt("payer")) {
-      const m = await resolveMember(String(opt("payer")));
-      if (!m) return reply("❓ I couldn't find that payer. Pick one from the suggestions.");
-      payer = m.id;
-    }
-    const res = await approveRequest(Number(opt("number")), whoIs(interaction), payer);
-    if (!res.ok && res.reason === "missing") return reply("❓ No request with that number.");
-    if (!res.ok && res.reason === "not-pending") return reply("ℹ️ That request was already handled.");
-    if (!res.ok && res.reason === "short") {
-      return reply(`🚫 Not enough Dragon Points:\n${res.short.map((p) =>
-        `• ${escapeMd(name(p.memberId))} needs ${dp(p.cost)}, has ${dp(p.balance)} (short by ${dp(p.cost - p.balance)})`).join("\n")}\nNothing was taken. You can pick a different payer, or decline.`);
-    }
-    if (!res.ok) return reply("❓ Something went wrong.");
-    const r = res.request;
-    const paid = res.payers.map((p) => `${escapeMd(name(p.memberId))} ${dp(p.before)} → **${dp(p.after)}**`).join(" · ");
-    try {
-      await sendDm(r.by, `✅ Your caravan request **#${r.n}** (${ITEMS[r.item]} for ${name(r.buyerId)}) was approved.\n${paid}`);
-    } catch { /* they may have DMs off: the leader's reply still says it */ }
-    return reply(`✅ **#${r.n}** approved · ${ITEMS[r.item]} for **${escapeMd(name(r.buyerId))}**${r.partnerId ? ` + **${escapeMd(name(r.partnerId))}**` : ""}\n${paid}`);
-  }
-
-  if (sub?.name === "decline") {
-    const reason = String(opt("reason") ?? "").trim().slice(0, 120);
-    const r = await closeRequest(Number(opt("number")), "declined", whoIs(interaction), reason);
-    if (!r) return reply("❓ No waiting request with that number.");
-    try {
-      await sendDm(r.by, `❌ Your caravan request **#${r.n}** (${ITEMS[r.item]} for ${name(r.buyerId)}) was declined.${reason ? `\nReason: ${reason}` : ""}`);
-    } catch { /* DMs off */ }
-    return reply(`❌ **#${r.n}** declined${reason ? ` · ${escapeMd(reason)}` : ""}.`);
-  }
-
-  return reply("Unknown shop command.");
+  return reply("Unknown caravan command.");
 }
 
-/** Suggestions: waiting requests for "number", roster names for "payer". */
-export async function handleShopAutocomplete(interaction: any) {
+// ---- /caravan-admin (leadership) ----------------------------------------------------
+
+/** The review card: details, balances and the Approve / Decline / Other payer buttons. */
+async function reviewCard(n: number, note = ""): Promise<{ content: string; components: object[] }> {
+  const [r, members, balances, queue] = await Promise.all([getRequest(n), listMembers(true), getBalances(), pendingRequests()]);
+  if (!r) return { content: "❓ No request with that ticket.", components: [] };
+  const name = (id: string) => members.find((m) => m.id === id)?.name ?? "?";
+  if (r.status !== "pending") return { content: `${ICON[r.status]} Ticket #${r.n} was already ${r.status}.`, components: [] };
+
+  const balanceOf = (id: string) => balances.find((b) => b.member.id === id)?.balance ?? 0;
+  const pays = payersFor(r).map((p) => {
+    const bal = balanceOf(p.memberId);
+    return `${bal >= p.cost ? "🟢" : "🔴"} ${escapeMd(name(p.memberId))} pays ${dp(p.cost)} · has ${dp(bal)}${bal >= p.cost ? ` → ${dp(bal - p.cost)}` : ` (short by ${dp(p.cost - bal)})`}`;
+  });
+  const content = [
+    ...(note ? [note, ""] : []),
+    `🛒 **${ordinal(placeOf(queue, r.n))} in line** · ticket #${r.n}`,
+    `**${ITEMS[r.item]}** · ${dp(r.cost)}`,
+    `For: **${escapeMd(name(r.buyerId))}**${r.partnerId ? ` · VIP: **${escapeMd(name(r.partnerId))}**` : ""}`,
+    ...pays,
+    ...(r.note ? [`📝 ${escapeMd(r.note)}`] : []),
+    `-# asked by ${escapeMd(r.byName)} ${ago(r.at)}`,
+  ].join("\n");
+  return {
+    content,
+    components: [{
+      type: 1,
+      components: [
+        button("Approve", `cv:ok:${r.n}`, 3),
+        button("Decline", `cv:no:${r.n}`, 4),
+        button("Someone else pays", `cv:payer:${r.n}`, 2),
+      ],
+    }],
+  };
+}
+
+/** The queue, with a dropdown to open any request's review card. */
+async function queueMessage(): Promise<{ content: string; components: object[] }> {
+  const [queue, members, balances] = await Promise.all([pendingRequests(), listMembers(true), getBalances()]);
+  if (!queue.length) return { content: "🛒 Nobody is waiting.", components: [] };
+  const name = (id: string) => members.find((m) => m.id === id)?.name ?? "?";
+  const balanceOf = (id: string) => balances.find((b) => b.member.id === id)?.balance ?? 0;
+  const lines = queue.map((r, i) => {
+    const can = payersFor(r).every((p) => balanceOf(p.memberId) >= p.cost);
+    return `**${ordinal(i + 1)}** ${can ? "🟢" : "🔴"} ${describe(r, name)}`;
+  });
+  return {
+    content: `🛒 **Caravan queue** (🟢 can afford · 🔴 short)\n${lines.join("\n")}`.slice(0, 1990),
+    components: [{
+      type: 1,
+      components: [{
+        type: 3, custom_id: "cv:pick", placeholder: "Review a request…",
+        options: queue.slice(0, 25).map((r, i) => ({
+          label: `${ordinal(i + 1)} · ${ITEMS[r.item]} · ${name(r.buyerId)}`.slice(0, 100),
+          value: String(r.n),
+          description: `ticket #${r.n}`,
+        })),
+      }],
+    }],
+  };
+}
+
+export async function handleCaravanAdmin(interaction: any) {
+  if (!isLeader(interaction)) return reply("🔒 Leadership only.");
+  const sub = interaction.data.options?.[0];
+  const opt = (n: string) => sub?.options?.find((o: any) => o.name === n)?.value;
+  const msg = sub?.name === "review" ? await reviewCard(Number(opt("ticket"))) : await queueMessage();
+  return Response.json({ type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE, data: { ...msg, flags: 64 } });
+}
+
+const updateWith = (msg: { content: string; components: object[] }) =>
+  Response.json({ type: InteractionResponseType.UPDATE_MESSAGE, data: msg });
+
+/** Approves and tells the requester; the card turns into the result. */
+async function doApprove(interaction: any, n: number, payer?: string) {
+  const members = await listMembers(true);
+  const name = (id: string) => members.find((m) => m.id === id)?.name ?? "?";
+  const res = await approveRequest(n, whoIs(interaction), payer);
+  if (!res.ok && res.reason === "short") {
+    const why = res.short.map((p) => `${escapeMd(name(p.memberId))} needs ${dp(p.cost)}, has ${dp(p.balance)}`).join(" · ");
+    return updateWith(await reviewCard(n, `🚫 Not approved: ${why}. Nothing was taken.`));
+  }
+  if (!res.ok) return updateWith(await reviewCard(n));
+  const r = res.request;
+  const paid = res.payers.map((p) => `${escapeMd(name(p.memberId))} ${dp(p.before)} → **${dp(p.after)}**`).join(" · ");
+  try {
+    await sendDm(r.by, `✅ Your caravan request (ticket #${r.n}, ${ITEMS[r.item]} for ${name(r.buyerId)}) was approved.\n${paid}`);
+  } catch { /* DMs off: the leader still sees the result */ }
+  return updateWith({ content: `✅ Approved ticket #${r.n} · ${ITEMS[r.item]} for **${escapeMd(name(r.buyerId))}**\n${paid}`, components: [] });
+}
+
+/** Buttons, the queue dropdown and the two small forms (decline reason, other payer). */
+export async function handleCaravanComponent(interaction: any) {
+  if (!isLeader(interaction)) return reply("🔒 Leadership only.");
+  const [, action, nText, extra] = String(interaction.data.custom_id).split(":");
+  const n = Number(interaction.data.values?.[0] ?? nText); // dropdown pick, or the ticket in the button id
+
+  if (action === "pick") return updateWith(await reviewCard(n));
+  if (action === "ok") return doApprove(interaction, n);
+  if (action === "okpay") return doApprove(interaction, n, extra);
+
+  const label = (text: string, description: string, component: object) => ({ type: 18, label: text, description, component });
+  if (action === "no") {
+    return Response.json({ type: InteractionResponseType.MODAL, data: {
+      custom_id: `cvdecline:${n}`, title: `Decline ticket #${n}`,
+      components: [label("Reason (optional)", "They get it by DM.", { type: 4, custom_id: "reason", style: 2, required: false, max_length: 120 })],
+    } });
+  }
+  if (action === "payer") {
+    return Response.json({ type: InteractionResponseType.MODAL, data: {
+      custom_id: `cvpayer:${n}`, title: `Who pays ticket #${n}?`,
+      components: [label("Payer", "This member pays the whole price.", { type: 4, custom_id: "payer", style: 1, required: true, max_length: 40 })],
+    } });
+  }
+  return reply("Unknown button.");
+}
+
+/** The decline-reason and other-payer forms, submitted from the review card. */
+export async function handleCaravanModal(interaction: any) {
+  if (!isLeader(interaction)) return reply("🔒 Leadership only.");
+  const [kind, nText] = String(interaction.data.custom_id).split(":");
+  const n = Number(nText);
+  const v = formValues(interaction);
+
+  if (kind === "cvdecline") {
+    const reason = (v.reason ?? "").trim().slice(0, 120);
+    const r = await closeRequest(n, "declined", whoIs(interaction), reason);
+    if (!r) return updateWith(await reviewCard(n));
+    const members = await listMembers(true);
+    const name = (id: string) => members.find((m) => m.id === id)?.name ?? "?";
+    try {
+      await sendDm(r.by, `❌ Your caravan request (ticket #${r.n}, ${ITEMS[r.item]} for ${name(r.buyerId)}) was declined.${reason ? `\nReason: ${reason}` : ""}`);
+    } catch { /* DMs off */ }
+    return updateWith({ content: `❌ Declined ticket #${r.n} · ${ITEMS[r.item]} for **${escapeMd(name(r.buyerId))}**${reason ? ` · ${escapeMd(reason)}` : ""}`, components: [] });
+  }
+
+  // cvpayer: find the payer, or ask "Did you mean …?"
+  const m = matchOne(v.payer ?? "", await listMembers());
+  if (m.member) return doApprove(interaction, n, m.member.id);
+  if (m.suggest) {
+    return updateWith({
+      content: `❓ Did you mean **${escapeMd(m.suggest.name)}** for "${escapeMd(v.payer ?? "")}"? They'd pay the whole ticket #${n}.`,
+      components: [{ type: 1, components: [
+        button("Yes, approve", `cv:okpay:${n}:${m.suggest.id}`, 3),
+        button("No, back", `cv:pick:${n}`, 2),
+      ] }],
+    });
+  }
+  return updateWith(await reviewCard(n, `❌ ${m.problem}`));
+}
+
+/** Suggestions for "ticket": your own waiting requests (cancel), or all of them (leaders' review). */
+export async function handleCaravanAutocomplete(interaction: any) {
   const sub = interaction.data.options?.[0];
   const focused = sub?.options?.find((o: any) => o.focused);
-  if (focused?.name === "payer") return handleRosterAutocomplete(interaction);
-
   const user = userOf(interaction);
-  const leader = isLeader(interaction);
+  const admin = interaction.data.name === "caravan-admin";
+  if (admin && !isLeader(interaction)) {
+    return Response.json({ type: InteractionResponseType.APPLICATION_COMMAND_AUTOCOMPLETE_RESULT, data: { choices: [] } });
+  }
   const [queue, members] = await Promise.all([pendingRequests(), listMembers(true)]);
   const name = (id: string) => members.find((m) => m.id === id)?.name ?? "?";
   const typed = String(focused?.value ?? "");
   const choices = queue
-    .filter((r) => leader || r.by === user.id)
-    .filter((r) => !typed || String(r.n).startsWith(typed.replace("#", "")) || name(r.buyerId).toLowerCase().includes(typed.toLowerCase()))
+    .map((r, i) => ({ r, place: i + 1 }))
+    .filter(({ r }) => admin || r.by === user.id)
+    .filter(({ r }) => !typed || String(r.n).startsWith(typed.replace("#", "")) || name(r.buyerId).toLowerCase().includes(typed.toLowerCase()))
     .slice(0, 25)
-    .map((r) => ({ name: `#${r.n} · ${ITEMS[r.item]} · ${name(r.buyerId)}`.slice(0, 100), value: r.n }));
+    .map(({ r, place }) => ({ name: `${ordinal(place)} in line · ${ITEMS[r.item]} · ${name(r.buyerId)} · ticket #${r.n}`.slice(0, 100), value: r.n }));
   return Response.json({ type: InteractionResponseType.APPLICATION_COMMAND_AUTOCOMPLETE_RESULT, data: { choices } });
 }
