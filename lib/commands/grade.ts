@@ -33,8 +33,7 @@ export function handleGrade() {
       text(
         `**🧪 Elixir Scramble** · Fridays (KT)\n` +
         `Joined, as Main or Sub → **+${POINTS.elixirJoined}**\n` +
-        `Main who didn't show → **${POINTS.elixirNoShow}**\n` +
-        `Main excused, or Sub who didn't join → **0**`,
+        `Didn't show, excused or not joined → **0** (no penalty)`,
       ),
       divider(),
       text(
@@ -45,7 +44,8 @@ export function handleGrade() {
       divider(),
       text(
         `**Weekly total** = Alliance Duel + Cheese Trap + Elixir Scramble + KvK + leaders' bonuses (never below 0)\n` +
-        `**🐉 Dragon Points** = every weekly total since Week 1, minus caravan seats bought (VIP or driver)\n` +
+        `**🐉 Dragon Points** = every weekly total since Week 1, minus what you spend:\n` +
+        `Caravan VIP **400** · Caravan Driver **1,000** · Epic Pass (driver + pick your VIP) **1,400**\n` +
         `-# See them with /leaderboards (pick Dragon Points in the points box)`,
       ),
     ])],

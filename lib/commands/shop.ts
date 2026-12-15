@@ -1,6 +1,6 @@
 /**
  * Caravan seat shop (developer only, under /dev):
- *   /dev price  item cost      set a seat's price in Dragon Points (kept until changed)
+ *   /dev price  item cost      change a price in Dragon Points (starts at the guide's: 400 / 1,000 / 1,400)
  *   /dev buy    member item    take the price from their balance (refused if they can't afford it)
  *   /dev unbuy  member         take back their latest purchase (a mistake or a refund)
  *   /dev balance member        their earned, spent and balance
@@ -16,7 +16,7 @@ export async function handleShop(interaction: any) {
   if (sub?.name === "price") {
     const item = opt("item");
     const cost = Number(opt("cost"));
-    if (!isItem(item)) return reply("❓ Pick VIP seat or Driver seat.");
+    if (!isItem(item)) return reply("❓ Pick Caravan VIP, Caravan Driver or Epic Pass.");
     if (!Number.isInteger(cost) || cost < 1) return reply("❓ The price must be a whole number above 0.");
     const before = (await getPrices())[item];
     await setPrice(item, cost, whoIs(interaction));
@@ -29,7 +29,7 @@ export async function handleShop(interaction: any) {
 
   if (sub?.name === "buy") {
     const item = opt("item");
-    if (!isItem(item)) return reply("❓ Pick VIP seat or Driver seat.");
+    if (!isItem(item)) return reply("❓ Pick Caravan VIP, Caravan Driver or Epic Pass.");
     const result = await buy(member.id, item, whoIs(interaction));
     if (!result.ok && result.reason === "no-price") {
       return reply(`🏷️ **${ITEMS[item]}** has no price yet. Set it first: /dev price.`);

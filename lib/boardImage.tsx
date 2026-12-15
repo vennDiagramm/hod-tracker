@@ -168,7 +168,7 @@ export async function boardImage(board: Board, page: number, places = false): Pr
           {/* Footer: legend + counts */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 28, fontSize: 22, color: COLORS.muted }}>
             {board.view === "dp" ? (
-              <div style={{ display: "flex" }}>Earned = every week&apos;s total since Week 1  ·  spent = VIP and driver seats</div>
+              <div style={{ display: "flex" }}>Earned = every week&apos;s total since Week 1  ·  spent = caravan VIP, driver or Epic Pass</div>
             ) : (
             <div style={{ display: "flex", gap: 22, alignItems: "center" }}>
               {(["A", "B", "C", "X"] as const).map((g) => (

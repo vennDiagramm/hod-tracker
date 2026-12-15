@@ -313,7 +313,7 @@ export default function Board({ board }: { board: BoardData }) {
       </ol>
 
       <footer className="mt-6 space-y-1 text-xs text-zinc-500">
-        {board.view === "dp" && <p>Dragon Points = every week&apos;s total since Week 1, minus VIP and driver seats bought.</p>}
+        {board.view === "dp" && <p>Dragon Points = every week&apos;s total since Week 1, minus caravan VIP, driver and Epic Pass bought.</p>}
         <p className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${board.view === "dp" ? "hidden" : ""}`}>
           {(["A", "B", "C", "X"] as const).map((g) => (
             <span key={g} className="inline-flex items-center gap-1"><span className={`h-3 w-3 rounded-[3px] ${GRADE_STYLE[g]}`} /> {g}</span>

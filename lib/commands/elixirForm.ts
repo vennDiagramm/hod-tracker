@@ -16,7 +16,7 @@ import { reply, isLeader, escapeMd } from "../discord";
 import { listMembers, type Member } from "../roster";
 import { normalize } from "../names";
 import { rankCandidates } from "../match";
-import { currentWeek, dayEndUnix, dayStatus, isDayOver, mondayOf, shiftWeeks, weekId, weekLabel, weekNumber } from "../time";
+import { currentWeek, dayStatus, mondayOf, shiftWeeks, weekId, weekLabel, weekNumber } from "../time";
 import { getWeekData, registerElixirMany, setElixirResultMany, unregisterElixirMany } from "../events";
 import { POINTS, type ElixirRole } from "../points";
 
@@ -24,13 +24,13 @@ type Kind = "register" | "results";
 
 const ACTIONS: Record<Kind, { label: string; value: string; description: string }[]> = {
   register: [
-    { label: "Main", value: "main", description: "Main / Starter (no-show costs points)" },
+    { label: "Main", value: "main", description: "Main / Starter" },
     { label: "Sub", value: "sub", description: "Substitute (never penalized)" },
     { label: "Remove registration", value: "remove", description: "Take these names off this week's list" },
   ],
   results: [
     { label: "Joined", value: "joined", description: `+${POINTS.elixirJoined} points` },
-    { label: "No-show", value: "no-show", description: `Mains: ${POINTS.elixirNoShow} points` },
+    { label: "No-show", value: "no-show", description: "No points (no penalty), marked 🚫 for the record" },
     { label: "Excused", value: "excused", description: "Mains only: no penalty" },
   ],
 };
@@ -165,18 +165,10 @@ export async function handleElixirForm(interaction: any) {
     await setElixirResultMany(week, saved.map((m) => m.id), result);
 
     const icon = result === "joined" ? "🧪" : result === "no-show" ? "🚫" : "🙏";
-    // A Sub who didn't show is never penalized: say "absent (0)", not "No-show".
-    const subsAbsent = result === "no-show" ? saved.filter((m) => data.elixir[m.id]?.role === "sub") : [];
-    const shown = saved.filter((m) => !subsAbsent.includes(m));
-    if (shown.length) lines.push(`${icon} ${result === "joined" ? "Joined" : result === "no-show" ? `No-show, ${POINTS.elixirNoShow}` : "Excused"} (${shown.length}): ${list(shown)}`);
-    if (subsAbsent.length) lines.push(`ℹ️ Subs, so absent (0) instead of a no-show: ${list(subsAbsent)}`);
-    // Mains' −5 only counts once Friday is over in KT: say so, with the time in everyone's own clock.
-    if (result === "no-show" && shown.length && !isDayOver(week, "fri")) {
-      const end = dayEndUnix(week, "fri");
-      lines.push(`⏳ The ${POINTS.elixirNoShow} is on hold until Friday ends in KT: <t:${end}:f> (<t:${end}:R>). Until then they show ⏳ on the list and boards.`);
-    }
+    const label = result === "joined" ? `Joined, +${POINTS.elixirJoined}` : result === "no-show" ? "No-show, 0 (no penalty)" : "Excused, 0";
+    if (saved.length) lines.push(`${icon} ${label} (${saved.length}): ${list(saved)}`);
     if (notRegistered.length) lines.push(`❓ Not registered, so not saved: ${list(notRegistered)}. Register them first.`);
-    if (subsExcused.length) lines.push(`ℹ️ Subs are never penalized, nothing to excuse: ${list(subsExcused)}`);
+    if (subsExcused.length) lines.push(`ℹ️ Subs, nothing to excuse: ${list(subsExcused)}`);
   }
 
   if (unclear.length) lines.push(`⚠️ Couldn't match: ${unclear.join(", ")}. Nothing was saved for these.`);

@@ -77,7 +77,11 @@ const elixirCommand = {
 const memberPick = { type: 3, name: "member", description: "Start typing a name", required: true, autocomplete: true };
 const itemOption = {
   type: 3, name: "item", description: "Which seat", required: true,
-  choices: [{ name: "VIP seat", value: "vip" }, { name: "Driver seat", value: "driver" }],
+  choices: [
+    { name: "Caravan VIP (400)", value: "vip" },
+    { name: "Caravan Driver (1,000)", value: "driver" },
+    { name: "Epic Pass: driver + picks own VIP (1,400)", value: "epic" },
+  ],
 };
 
 const kvkCommand = {

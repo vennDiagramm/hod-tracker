@@ -1,9 +1,10 @@
 /**
  * Dragon Points: like a bank account for each member.
  *   earned  = every week's total since Week 1 (AD + Cheese + Elixir + KvK + bonuses)
- *   spent   = seats bought in the caravan shop (VIP seat, driver seat)
+ *   spent   = bought in the caravan shop (VIP, driver, Epic Pass)
  *   balance = earned − spent
- * Prices are set by the developer with /dev price, never in the code.
+ * Prices start at the alliance guide's (VIP 400 · Driver 1,000 · Epic Pass 1,400);
+ * /dev price changes them without touching the code.
  * Server only.
  */
 import { FieldValue } from "firebase-admin/firestore";
@@ -15,8 +16,9 @@ import { getWeekData } from "./events";
 import { currentWeek, shiftWeeks, weekId, weekNumber } from "./time";
 
 export const ITEMS = {
-  vip: "VIP seat",
-  driver: "Driver seat",
+  vip: "Caravan VIP",
+  driver: "Caravan Driver",
+  epic: "Epic Pass (driver + picks own VIP)",
 } as const;
 export type Item = keyof typeof ITEMS;
 export const isItem = (v: unknown): v is Item => typeof v === "string" && v in ITEMS;
@@ -30,9 +32,13 @@ const purchases = () => db.collection("purchases");
 
 // ---- Prices -------------------------------------------------------------------------
 
-/** Current prices; an item without a price can't be bought yet. */
+/** Prices from the Dragon Points guide, used until /dev price sets another. */
+export const DEFAULT_PRICES: Record<Item, number> = { vip: 400, driver: 1000, epic: 1400 };
+
+/** Current prices: the guide's, with any /dev price changes on top. */
 export async function getPrices(): Promise<Partial<Record<Item, number>>> {
-  return ((await shopDoc().get()).data()?.prices as Partial<Record<Item, number>>) ?? {};
+  const saved = ((await shopDoc().get()).data()?.prices as Partial<Record<Item, number>>) ?? {};
+  return { ...DEFAULT_PRICES, ...saved };
 }
 
 export async function setPrice(item: Item, cost: number, by: string) {

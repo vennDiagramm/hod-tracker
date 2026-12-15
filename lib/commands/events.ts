@@ -11,7 +11,7 @@ import { resolveMember, listMembers, type Member } from "../roster";
 import { rankCandidates } from "../match";
 import {
   currentWeek, weekId, mondayOf, weekLabel, weekNumber, shiftWeeks,
-  dayEndUnix, isDayOver, shortDate,
+  isDayOver, shortDate,
 } from "../time";
 import {
   getWeekData, markCheese, unmarkCheese, type WeekData,
@@ -155,12 +155,7 @@ export async function handleElixir(interaction: any) {
       const list = registered.filter((m) => data.elixir[m.id].role === role);
       const lines = list.map((m) => {
         const state = elixirState(data.elixir[m.id], settled);
-        if (state === "pending") {
-          // Not joined (yet), Friday KT not over: a Main's −5 is on hold, a Sub would get 0.
-          const r = data.elixir[m.id];
-          const hold = r.role === "main" && !r.excused ? `${POINTS.elixirNoShow} on hold` : "0 pts";
-          return `${STATE_ICON[state]} ${escapeMd(m.name)} · not joined yet · ${hold}`;
-        }
+        if (state === "pending") return `${STATE_ICON[state]} ${escapeMd(m.name)} · not joined yet · 0 pts`;
         return `${STATE_ICON[state]} ${escapeMd(m.name)} · ${state} · ${elixirPoints(state)} pts`;
       });
       return `**${roleName(role)}s (${list.length})**\n${lines.join("\n") || "None"}`;
@@ -168,7 +163,7 @@ export async function handleElixir(interaction: any) {
 
     return reply(
       `${head}\n${section("main")}\n\n${section("sub")}\n` +
-      `-# 🧪 joined (+${POINTS.elixirJoined}) · 🚫 no-show (${POINTS.elixirNoShow}) · 🙏 excused · ⏳ on hold until Friday ends in KT${settled ? "" : ` (<t:${dayEndUnix(week, "fri")}:R>)`}`,
+      `-# 🧪 joined (+${POINTS.elixirJoined}) · 🚫 no-show (0) · 🙏 excused · ⏳ not joined yet`,
     );
   }
 

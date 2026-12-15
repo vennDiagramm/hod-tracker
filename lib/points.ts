@@ -7,7 +7,7 @@ export const POINTS = {
   cheeseJoined: 5,      // joined a Cheese Trap run
   cheeseMaxRewards: 5,  // extra, only if joined AND reached max rewards
   elixirJoined: 10,     // joined Elixir Scramble (Main or Sub)
-  elixirNoShow: -5,     // Main/Starter who didn't show (not excused). Maybe -10 later.
+  elixirNoShow: 0,      // didn't show: no points, no penalty (R4 decision, Dec 2026). Still marked 🚫 for the record.
   kvkJoined: 20,        // took part in KvK
   kvkTop100: 10,        // extra for reaching the top 100 (top 100 counts as taking part too)
 } as const;

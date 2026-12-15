@@ -37,7 +37,7 @@ const DEV = [
   "`/dev add` Add a member by typing.",
   "`/dev nickname` Give a member a nickname by typing.",
   "`/dev ad-images` Upload AD pictures named like ad-mon.png and ad-mon-fr.png (up to 10 at once).",
-  "`/dev price` Set a caravan seat's price (VIP or driver) in Dragon Points.",
+  "`/dev price` Change a price (starts at VIP 400 · Driver 1,000 · Epic Pass 1,400).",
   "`/dev buy` · `unbuy` A member buys a seat (refused if short), or take back their latest purchase.",
   "`/dev balance` A member's earned, spent and balance.",
 ];
