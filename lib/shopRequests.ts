@@ -72,6 +72,25 @@ export async function listRequests(): Promise<ShopRequest[]> {
 
 export const pendingRequests = async () => (await listRequests()).filter((r) => r.status === "pending");
 
+/** Can every payer cover their part right now? */
+export const canAfford = (r: ShopRequest, balanceOf: (id: string) => number) =>
+  payersFor(r).every((p) => balanceOf(p.memberId) >= p.cost);
+
+/**
+ * The line: requests that can be paid now come first (in ticket order),
+ * then the ones still short (in ticket order). Someone short never blocks the line.
+ */
+export function orderLine(queue: ShopRequest[], balanceOf: (id: string) => number): ShopRequest[] {
+  return [...queue.filter((r) => canAfford(r, balanceOf)), ...queue.filter((r) => !canAfford(r, balanceOf))];
+}
+
+/** The waiting line in order, with everyone's balance. */
+export async function lineUp() {
+  const [queue, balances] = await Promise.all([pendingRequests(), getBalances()]);
+  const balanceOf = (id: string) => balances.find((b) => b.member.id === id)?.balance ?? 0;
+  return { line: orderLine(queue, balanceOf), balanceOf };
+}
+
 export async function getRequest(n: number): Promise<ShopRequest | null> {
   const snap = await requests().where("n", "==", n).limit(1).get();
   const d = snap.docs[0];
@@ -122,7 +141,7 @@ export const itemName = (item: Item) => ITEMS[item];
 
 // ---- Drafts: a form waiting for "Did you mean …?" --------------------------------------
 
-export type Draft = Omit<ShopRequest, "id" | "n" | "status" | "at" | "cost">;
+export type Draft = Omit<ShopRequest, "id" | "n" | "status" | "at" | "cost"> & { instant?: boolean };
 const drafts = () => db.collection("shopDrafts");
 
 export async function saveDraft(d: Draft): Promise<string> {

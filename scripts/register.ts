@@ -158,6 +158,7 @@ const caravanAdminCommand = {
   options: [
     { type: 1, name: "queue", description: "Everyone waiting, in order, with a review dropdown" },
     { type: 1, name: "review", description: "One request: Approve · Decline · Someone else pays", options: [ticketOption] },
+    { type: 1, name: "sell", description: "Instant: sell a seat now (form), no line or review" },
   ],
 };
 
