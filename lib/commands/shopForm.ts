@@ -5,7 +5,7 @@
  *   /caravan cancel ticket   (everyone) only requests you made yourself
  *   /caravan-admin queue     (leadership) everyone waiting, with a "Review a request…" dropdown
  *   /caravan-admin review    (leadership) a card: Approve · Decline (reason) · Someone else pays
- *   /caravan-admin sell      (leadership) the same form, but instant: points come off now, no line
+ *   /caravan-admin instant   (leadership) the same form: sold now if they can pay, else added to the line
  * The line: whoever can pay right now first (ticket order), then those still short (ticket order).
  * Tickets never change (so "approve #2" always means the same request);
  * the place in line is what moves up when someone ahead is done.
@@ -59,7 +59,7 @@ async function openForm(mode: "request" | "sell" = "request") {
     type: InteractionResponseType.MODAL,
     data: {
       custom_id: `shop:${mode}`,
-      title: mode === "sell" ? "Caravan: sell now (leaders)" : "Caravan shop",
+      title: mode === "sell" ? "Caravan: instant (leaders)" : "Caravan shop",
       components: [
         label("Name", "Your in-game name, or the member you're buying for.", {
           type: 4, custom_id: "name", style: 1, required: true, max_length: 40, placeholder: "e.g. venゼ囗",
@@ -184,8 +184,9 @@ async function finishRequest(draft: Draft, members: Member[]): Promise<string> {
 // ---- Commands ---------------------------------------------------------------------
 
 /**
- * Leaders' instant sale: no line, no review. Checks every payer can afford it,
- * then saves it as a ticket that's approved straight away (so it shows in history).
+ * Leaders' instant form: a player asked a leader directly.
+ *   Everyone can pay → sold right away (a ticket approved on the spot, so it shows in history).
+ *   Someone is short  → it joins the line as a normal request, and the receipt says so.
  */
 async function sellNow(draft: Draft, members: Member[]): Promise<string> {
   const name = (id: string) => members.find((m) => m.id === id)?.name ?? "?";
@@ -196,7 +197,16 @@ async function sellNow(draft: Draft, members: Member[]): Promise<string> {
   const balanceOf = (id: string) => balances.find((b) => b.member.id === id)?.balance ?? 0;
   const short = payersFor({ ...request, cost }).filter((p) => balanceOf(p.memberId) < p.cost);
   if (short.length) {
-    return `🚫 Not sold: ${short.map((p) => `${escapeMd(name(p.memberId))} needs ${dp(p.cost)}, has ${dp(balanceOf(p.memberId))}`).join(" · ")}. Nothing was taken.`;
+    const r = await createRequest(request);
+    const { line } = await lineUp();
+    return [
+      `🧾 **Added to the line** · **${ordinal(placeOf(line, r.n))} in line** · ticket #${r.n}`,
+      `**${ITEMS[r.item]}** · ${dp(r.cost)}`,
+      `For: **${escapeMd(name(r.buyerId))}**${r.partnerId ? ` · VIP: **${escapeMd(name(r.partnerId))}**` : ""}`,
+      ...short.map((p) => `⚠️ ${escapeMd(name(p.memberId))} can't afford it yet: needs ${dp(p.cost)}, has ${dp(balanceOf(p.memberId))} (short by ${dp(p.cost - balanceOf(p.memberId))})`),
+      ...(r.note ? [`📝 ${escapeMd(r.note)}`] : []),
+      `Nothing was taken. It moves up by itself once they have enough; approve it from /caravan-admin queue.`,
+    ].join("\n");
   }
   const r = await createRequest(request);
   const res = await approveRequest(r.n, request.byName, undefined);
@@ -313,7 +323,7 @@ export async function handleCaravanAdmin(interaction: any) {
   if (!isLeader(interaction)) return reply("🔒 Leadership only.");
   const sub = interaction.data.options?.[0];
   const opt = (n: string) => sub?.options?.find((o: any) => o.name === n)?.value;
-  if (sub?.name === "sell") return openForm("sell");
+  if (sub?.name === "instant") return openForm("sell");
   const msg = sub?.name === "review" ? await reviewCard(Number(opt("ticket"))) : await queueMessage();
   return Response.json({ type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE, data: { ...msg, flags: 64 } });
 }

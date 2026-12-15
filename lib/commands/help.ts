@@ -23,7 +23,7 @@ const EVERYONE = [
 const LEADERS = [
   "`/scan` Upload AD, Cheese Trap and KvK top 100 screenshots, check names, save.",
   "`/kvk record` · `list` Pop-up form: Took part (+20) or Top 100 (+30) for many names at once.",
-  "`/caravan-admin queue` · `review` · `sell` The caravan line (whoever can pay first). Review: Approve · Decline · Someone else pays. Sell: instant, for players who come straight to you.",
+  "`/caravan-admin queue` · `review` · `instant` The caravan line (whoever can pay first). Review: Approve · Decline · Someone else pays. Instant: for players who come straight to you; sold now if they can pay, else it joins the line.",
   "`/bonus give` · `undo` · `list` Bonus Dragon Points with a reason (e.g. +10 most votes).",
   "`/roster-manage` Roster page: add, remove, restore members, edit nicknames.",
   "`/members` The roster A–Z.",
