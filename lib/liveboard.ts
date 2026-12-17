@@ -96,20 +96,29 @@ export async function refreshLiveBoards(): Promise<void> {
     console.warn("refreshLiveBoards: DISCORD_BOT_TOKEN is not set; live boards can't update.");
     return;
   }
-  try {
-    const snap = await boards().get();
-    await Promise.all(snap.docs.map(async (doc) => {
-      const b = doc.data() as LiveBoard;
+  const snap = await boards().get().catch((err) => { console.error("refreshLiveBoards", err); return null; });
+  if (!snap) return;
+  // One board at a time, each on its own: one failing never stops the others.
+  for (const doc of snap.docs) {
+    const b = doc.data() as LiveBoard;
+    try {
       const msg = await boardMessage({ live: true, mode: b.mode, week: null, page: b.page ?? 0 });
-      const res = await fetch(`https://discord.com/api/v10/channels/${b.channelId}/messages/${b.messageId}`, {
+      const send = () => fetch(`https://discord.com/api/v10/channels/${b.channelId}/messages/${b.messageId}`, {
         method: "PATCH",
         headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" },
         body: JSON.stringify({ components: msg.components, flags: 1 << 15 }),
       });
+      let res = await send();
+      // Discord busy or asking us to slow down: wait a moment, try once more.
+      if (res.status === 429 || res.status >= 500) {
+        const wait = Number((await res.json().catch(() => ({})))?.retry_after ?? 1);
+        await new Promise((r) => setTimeout(r, Math.min(5, Math.max(0.5, wait)) * 1000));
+        res = await send();
+      }
       if (res.status === 404) await doc.ref.delete(); // the message was deleted: stop updating it
-      else if (!res.ok) console.error("refreshLiveBoards", b.channelId, res.status, await res.text());
-    }));
-  } catch (err) {
-    console.error("refreshLiveBoards", err);
+      else if (!res.ok) console.error("refreshLiveBoards", b.channelId, b.mode, res.status, await res.text());
+    } catch (err) {
+      console.error("refreshLiveBoards", b.channelId, b.mode, err);
+    }
   }
 }
