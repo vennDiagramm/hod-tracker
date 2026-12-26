@@ -7,6 +7,7 @@
  * A leader can also pick one payer when approving (e.g. the note says the partner pays).
  * Server only.
  */
+import { FieldValue } from "firebase-admin/firestore";
 import { db } from "./firebase";
 import { getBalances, getPrices, ITEMS, type Item } from "./dragonPoints";
 
@@ -26,6 +27,7 @@ export type ShopRequest = {
   item: Item;
   cost: number;           // price when requested
   note: string;
+  day?: string;           // caravan day picked (KT date); none = any day
   status: RequestStatus;
   at: number;
   decidedBy?: string;
@@ -149,11 +151,30 @@ export async function saveDraft(d: Draft): Promise<string> {
   return ref.id;
 }
 
-/** Takes a draft out (it's used once, by Yes or No). */
+/** Reads a draft without using it up (the day picker comes after "Did you mean …?"). */
+export async function getDraft(id: string): Promise<(Draft & { at: number }) | null> {
+  const snap = await drafts().doc(id).get();
+  return snap.exists ? (snap.data() as Draft & { at: number }) : null;
+}
+
+/** Takes a draft out (it's used once: saved or cancelled). */
 export async function takeDraft(id: string): Promise<(Draft & { at: number }) | null> {
   const ref = drafts().doc(id);
   const snap = await ref.get();
   if (!snap.exists) return null;
   await ref.delete();
   return snap.data() as Draft & { at: number };
+}
+
+// ---- Days ----------------------------------------------------------------------------
+
+/** Approved requests: the ones holding caravan seats. */
+export const approvedRequests = async () => (await listRequests()).filter((r) => r.status === "approved");
+
+/** Sets (or clears, with null) a request's caravan day. */
+export async function setRequestDay(n: number, day: string | null): Promise<ShopRequest | null> {
+  const r = await getRequest(n);
+  if (!r) return null;
+  await requests().doc(r.id).update({ day: day ?? FieldValue.delete() });
+  return { ...r, ...(day ? { day } : { day: undefined }) };
 }

@@ -14,7 +14,7 @@ const EVERYONE = [
   "`/leaderboards-card` Top 30 as a text card.",
   "`/sb` Survival Battle schedule in Kingdom Time and your own time. ◀ ▶ for other days; ⭐ marks slots that also count for AD.",
   "`/ad-guide` All 6 Alliance Duel days: matching Survival Battle slots and what counts any time that day.",
-  "`/caravan request` Ask for a caravan seat with Dragon Points (VIP 400 · Driver 1,000 · Epic Pass 1,400). `/caravan status` shows your place in line; `/caravan cancel` takes it back.",
+  "`/caravan request` Ask for a caravan seat with Dragon Points (VIP 400 · Driver 1,000 · Epic Pass 1,400), then pick the day (16:00 KT Mon/Wed/Fri/Sun, 21:00 KT Tue/Thu/Sat). `/caravan status` shows your place in line; `/caravan cancel` takes it back.",
   "`/remind elixir` · `add` · `list` · `remove` · `test` Private DMs 30, 15, 5 and 2 minutes before Elixir (pick your group) or your own repeating reminder, like Cheese at +22 KT.",
   "`/grade` How points work: AD grades, Cheese Trap, Elixir Scramble, KvK, Dragon Points.",
   "`/help` This list.",
@@ -23,7 +23,7 @@ const EVERYONE = [
 const LEADERS = [
   "`/scan` Upload AD, Cheese Trap and KvK top 100 screenshots, check names, save.",
   "`/kvk record` · `list` Pop-up form: Took part (+20) or Top 100 (+30) for many names at once.",
-  "`/caravan-admin queue` · `review` · `instant` The caravan line (whoever can pay first). Review: Approve · Decline · Someone else pays. Instant: for players who come straight to you; sold now if they can pay, else it joins the line.",
+  "`/caravan-admin queue` · `review` · `instant` · `schedule` · `move` The caravan line (whoever can pay first). Review: Approve · Decline · Someone else pays. Instant: for players who come straight to you; sold now if they can pay, else it joins the line. Schedule: who has each run's Driver and VIP seat. Move: change a ticket's day.",
   "`/bonus give` · `undo` · `list` Bonus Dragon Points with a reason (e.g. +10 most votes).",
   "`/roster-manage` Roster page: add, remove, restore members, edit nicknames.",
   "`/members` The roster A–Z.",
@@ -42,6 +42,7 @@ const DEV = [
   "`/dev price` Change a price (starts at VIP 400 · Driver 1,000 · Epic Pass 1,400).",
   "`/dev buy` · `unbuy` A member buys a seat (refused if short), or take back their latest purchase.",
   "`/dev balance` A member's earned, spent and balance.",
+  "`/dev caravan-days` How far ahead caravan days can be booked: 7 or 14.",
 ];
 
 export function handleHelp(interaction: any) {

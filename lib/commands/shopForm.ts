@@ -6,6 +6,10 @@
  *   /caravan-admin queue     (leadership) everyone waiting, with a "Review a request…" dropdown
  *   /caravan-admin review    (leadership) a card: Approve · Decline (reason) · Someone else pays
  *   /caravan-admin instant   (leadership) the same form: sold now if they can pay, else added to the line
+ *   /caravan-admin schedule  (leadership) each run with who has the Driver and VIP seat
+ *   /caravan-admin move      (leadership) change the day of any ticket, even an approved one
+ * After the form comes a day dropdown (Any day, or a run with its seats). A taken seat can't be
+ * picked: the bot offers the next free run, the same run next week, or cancel.
  * The line: whoever can pay right now first (ticket order), then those still short (ticket order).
  * Tickets never change (so "approve #2" always means the same request);
  * the place in line is what moves up when someone ahead is done.
@@ -16,10 +20,13 @@ import { InteractionResponseType } from "discord-interactions";
 import { reply, isLeader, escapeMd, whoIs, replyWithButtons, button, update } from "../discord";
 import { listMembers, type Member } from "../roster";
 import { getBalances, getPrices, ITEMS, isItem, type Item } from "../dragonPoints";
+import {
+  addDays, dayLabel, getBookingDays, isPast, nextFreeDay, seatHolders, seatText, takenFor, upcomingDays,
+} from "../caravanDays";
 import { sendDm } from "../reminders";
 import {
   approveRequest, canAfford, closeRequest, createRequest, getRequest, lineUp, listRequests, payersFor,
-  saveDraft, takeDraft, type Draft, type Pays, type ShopRequest,
+  approvedRequests, getDraft, saveDraft, setRequestDay, takeDraft, type Draft, type Pays, type ShopRequest,
 } from "../shopRequests";
 import { rankCandidates } from "../match";
 import { formValues, matchNames } from "./elixirForm";
@@ -46,7 +53,8 @@ function matchOne(text: string, members: Member[]): { member?: Member; suggest?:
 function describe(r: ShopRequest, name: (id: string) => string): string {
   const who = r.partnerId ? `${escapeMd(name(r.buyerId))} + ${escapeMd(name(r.partnerId))} (VIP)` : escapeMd(name(r.buyerId));
   const pay = payersFor(r).map((p) => `${escapeMd(name(p.memberId))} ${dp(p.cost)}`).join(" · ");
-  return `${ITEMS[r.item]} · ${who}\n-# ticket #${r.n} · pays: ${pay}${r.note ? ` · 📝 ${escapeMd(r.note)}` : ""} · by ${escapeMd(r.byName)} ${ago(r.at)}`;
+  const when = r.day ? ` · 📅 ${dayLabel(r.day)}${r.status === "pending" && isPast(r.day) ? " ⏰ day passed" : ""}` : " · 📅 any day";
+  return `${ITEMS[r.item]} · ${who}${when}\n-# ticket #${r.n} · pays: ${pay}${r.note ? ` · 📝 ${escapeMd(r.note)}` : ""} · by ${escapeMd(r.byName)} ${ago(r.at)}`;
 }
 
 // ---- The form ---------------------------------------------------------------------
@@ -128,34 +136,117 @@ export async function handleShopForm(interaction: any) {
     ...(instant ? { instant: true } : {}),
   };
 
-  // A name was only a close guess: ask before saving anything.
+  const id = await saveDraft(draft);
+
+  // A name was only a close guess: ask before going on.
   if (buyer.suggest || partner?.suggest) {
     const asks = [
       ...(buyer.suggest ? [`**${escapeMd(buyer.suggest.name)}** for "${escapeMd(v.name ?? "")}"`] : []),
       ...(partner?.suggest ? [`**${escapeMd(partner.suggest.name)}** for "${escapeMd(partnerText)}" (partner)`] : []),
     ];
-    const id = await saveDraft(draft);
     return replyWithButtons(`❓ Did you mean ${asks.join(" and ")}?`, [
       button("Yes, that's right", `shopdraft:yes:${id}`, 3),
       button("No", `shopdraft:no:${id}`, 4),
     ]);
   }
 
-  return reply(await (draft.instant ? sellNow(draft, members) : finishRequest(draft, members)));
+  // Next: which day (a form holds only 5 boxes, so the day is asked right after it).
+  return Response.json({
+    type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+    data: { ...(await dayPicker(id, draft.item)), flags: 64 },
+  });
 }
+
+/** "📅 Which day?": Any day + the bookable runs, each showing its seats. */
+async function dayPicker(draftId: string, item: Item, note = ""): Promise<{ content: string; components: object[] }> {
+  const [count, approved] = await Promise.all([getBookingDays(), approvedRequests()]);
+  const days = upcomingDays(count);
+  return {
+    content: `${note ? `${note}\n` : ""}📅 **Which day?** ${ITEMS[item]} · runs are 16:00 KT (Mon/Wed/Fri/Sun) and 21:00 KT (Tue/Thu/Sat). Nothing is saved until you pick.`,
+    components: [
+      {
+        type: 1,
+        components: [{
+          type: 3, custom_id: `shopday:${draftId}`, placeholder: "Pick a day…",
+          options: [
+            { label: "Any day", value: "any", description: "No preference: leaders pick" },
+            ...days.map((d) => ({
+              label: `${dayLabel(d)}${takenFor(item, d, approved).length ? " · ⚠️ taken" : ""}`.slice(0, 100),
+              value: d,
+              description: seatText(d, approved),
+            })),
+          ].slice(0, 25),
+        }],
+      },
+      { type: 1, components: [button("Cancel", `shopday:${draftId}:cancel`, 4)] },
+    ],
+  };
+}
+
+/** The day dropdown, and the buttons under "that seat is taken". */
+export async function handleShopDay(interaction: any) {
+  const [, id, fromButton] = String(interaction.data.custom_id).split(":");
+  const value: string = interaction.data.values?.[0] ?? fromButton;
+  const user = userOf(interaction);
+  const draft = await getDraft(id);
+  if (!draft) return update("ℹ️ That was already answered.");
+  if (draft.by !== user.id) return update("🔒 Only whoever filled the form can answer.");
+  if (draft.instant && !isLeader(interaction)) return update("🔒 Leadership only.");
+
+  if (value === "cancel") {
+    await takeDraft(id);
+    return update("↩️ Cancelled. Nothing was saved.");
+  }
+  if (value === "pick") return updateWith(await dayPicker(id, draft.item));
+
+  const day = value === "any" ? undefined : value;
+  if (day) {
+    const approved = await approvedRequests();
+    const taken = takenFor(draft.item, day, approved);
+    if (taken.length) {
+      // The seat is booked: offer the next free run, the same run next week, or cancel.
+      const seats = taken.map((t) => (t === "vip" ? "VIP" : "Driver")).join(" and ");
+      const free = nextFreeDay(draft.item, day, approved);
+      const week = addDays(day, 7);
+      const weekFree = !takenFor(draft.item, week, approved).length;
+      return updateWith({
+        content: `⚠️ The ${seats} seat on **${dayLabel(day)}** is already taken. Pick another run:`,
+        components: [{
+          type: 1,
+          components: [
+            ...(free ? [button(dayLabel(free), `shopday:${id}:${free}`, 3)] : []),
+            ...(weekFree && week !== free ? [button(`${dayLabel(week)} (next week)`, `shopday:${id}:${week}`, 1)] : []),
+            button("Other day…", `shopday:${id}:pick`, 2),
+            button("Cancel", `shopday:${id}:cancel`, 4),
+          ],
+        }],
+      });
+    }
+  }
+
+  const used = await takeDraft(id);
+  if (!used) return update("ℹ️ That was already answered.");
+  const { at: _at, ...rest } = used;
+  void _at;
+  const withDay: Draft = { ...rest, ...(day ? { day } : {}) };
+  const members = await listMembers();
+  return update(await (withDay.instant ? sellNow(withDay, members) : finishRequest(withDay, members)));
+}
+
 
 /** The Yes / No buttons under "Did you mean …?". */
 export async function handleShopDraftButton(interaction: any) {
   const [, answer, id] = String(interaction.data.custom_id).split(":");
   const user = userOf(interaction);
-  const draft = await takeDraft(id);
+  const draft = await getDraft(id);
   if (!draft) return update("ℹ️ That was already answered.");
   if (draft.by !== user.id) return update("🔒 Only whoever filled the form can answer.");
-  if (answer !== "yes") return update("↩️ Nothing was saved. Run /caravan request again and check the spelling.");
-  const { at: _at, ...rest } = draft;
-  void _at;
-  if (rest.instant && !isLeader(interaction)) return update("🔒 Leadership only.");
-  return update(await (rest.instant ? sellNow(rest, await listMembers()) : finishRequest(rest, await listMembers())));
+  if (answer !== "yes") {
+    await takeDraft(id);
+    return update("↩️ Nothing was saved. Run /caravan request again and check the spelling.");
+  }
+  if (draft.instant && !isLeader(interaction)) return update("🔒 Leadership only.");
+  return updateWith(await dayPicker(id, draft.item));
 }
 
 /** Saves the request and writes the receipt. */
@@ -167,7 +258,7 @@ async function finishRequest(draft: Draft, members: Member[]): Promise<string> {
   const name = (id: string) => members.find((m) => m.id === id)?.name ?? "?";
   const lines = [
     `🧾 **Receipt** · you're **${ordinal(placeOf(queue, r.n))} in line** · ticket #${r.n}`,
-    `**${ITEMS[r.item]}** · ${dp(r.cost)}`,
+    `**${ITEMS[r.item]}** · ${dp(r.cost)} · 📅 ${r.day ? dayLabel(r.day) : "any day"}`,
     `For: **${escapeMd(name(r.buyerId))}**${r.partnerId ? ` · VIP: **${escapeMd(name(r.partnerId))}**` : ""}`,
     ...payersFor(r).map((p) => {
       const bal = balanceOf(p.memberId);
@@ -201,7 +292,7 @@ async function sellNow(draft: Draft, members: Member[]): Promise<string> {
     const { line } = await lineUp();
     return [
       `🧾 **Added to the line** · **${ordinal(placeOf(line, r.n))} in line** · ticket #${r.n}`,
-      `**${ITEMS[r.item]}** · ${dp(r.cost)}`,
+      `**${ITEMS[r.item]}** · ${dp(r.cost)} · 📅 ${r.day ? dayLabel(r.day) : "any day"}`,
       `For: **${escapeMd(name(r.buyerId))}**${r.partnerId ? ` · VIP: **${escapeMd(name(r.partnerId))}**` : ""}`,
       ...short.map((p) => `⚠️ ${escapeMd(name(p.memberId))} can't afford it yet: needs ${dp(p.cost)}, has ${dp(balanceOf(p.memberId))} (short by ${dp(p.cost - balanceOf(p.memberId))})`),
       ...(r.note ? [`📝 ${escapeMd(r.note)}`] : []),
@@ -214,7 +305,7 @@ async function sellNow(draft: Draft, members: Member[]): Promise<string> {
   const paid = res.payers.map((p) => `${escapeMd(name(p.memberId))} ${dp(p.before)} → **${dp(p.after)}**`).join(" · ");
   return [
     `🧾 **Sold** · ticket #${r.n}`,
-    `**${ITEMS[r.item]}** · ${dp(r.cost)}`,
+    `**${ITEMS[r.item]}** · ${dp(r.cost)} · 📅 ${r.day ? dayLabel(r.day) : "any day"}`,
     `For: **${escapeMd(name(r.buyerId))}**${r.partnerId ? ` · VIP: **${escapeMd(name(r.partnerId))}**` : ""}`,
     paid,
     ...(r.note ? [`📝 ${escapeMd(r.note)}`] : []),
@@ -263,7 +354,7 @@ export async function handleCaravan(interaction: any) {
 
 /** The review card: details, balances and the Approve / Decline / Other payer buttons. */
 async function reviewCard(n: number, note = ""): Promise<{ content: string; components: object[] }> {
-  const [r, members, { line: queue, balanceOf }] = await Promise.all([getRequest(n), listMembers(true), lineUp()]);
+  const [r, members, { line: queue, balanceOf }, approved] = await Promise.all([getRequest(n), listMembers(true), lineUp(), approvedRequests()]);
   if (!r) return { content: "❓ No request with that ticket.", components: [] };
   const name = (id: string) => members.find((m) => m.id === id)?.name ?? "?";
   if (r.status !== "pending") return { content: `${ICON[r.status]} Ticket #${r.n} was already ${r.status}.`, components: [] };
@@ -276,6 +367,8 @@ async function reviewCard(n: number, note = ""): Promise<{ content: string; comp
     ...(note ? [note, ""] : []),
     `🛒 **${ordinal(placeOf(queue, r.n))} in line** · ticket #${r.n}`,
     `**${ITEMS[r.item]}** · ${dp(r.cost)}`,
+    `📅 ${r.day ? dayLabel(r.day) : "Any day"}${r.day && isPast(r.day) ? " · ⏰ day passed: change the day or decline" : ""}`,
+    ...(r.day && takenFor(r.item, r.day, approved, r.n).length ? ["⚠️ That seat is already booked that day: change the day before approving."] : []),
     `For: **${escapeMd(name(r.buyerId))}**${r.partnerId ? ` · VIP: **${escapeMd(name(r.partnerId))}**` : ""}`,
     ...pays,
     ...(r.note ? [`📝 ${escapeMd(r.note)}`] : []),
@@ -289,8 +382,55 @@ async function reviewCard(n: number, note = ""): Promise<{ content: string; comp
         button("Approve", `cv:ok:${r.n}`, 3),
         button("Decline", `cv:no:${r.n}`, 4),
         button("Someone else pays", `cv:payer:${r.n}`, 2),
+        button("Change day", `cv:day:${r.n}`, 1),
       ],
     }],
+  };
+}
+
+/** Leaders' day picker for one ticket (waiting or already approved). */
+async function leaderDayPicker(n: number, note = ""): Promise<{ content: string; components: object[] }> {
+  const [r, count, approved, members] = await Promise.all([getRequest(n), getBookingDays(), approvedRequests(), listMembers(true)]);
+  if (!r) return { content: "❓ No request with that ticket.", components: [] };
+  const name = (id: string) => members.find((m) => m.id === id)?.name ?? "?";
+  const days = upcomingDays(Math.max(count, 14));
+  return {
+    content: `${note ? `${note}\n` : ""}📅 **Change day** · ticket #${r.n} · ${ITEMS[r.item]} for **${escapeMd(name(r.buyerId))}** · now: ${r.day ? dayLabel(r.day) : "any day"}`,
+    components: [
+      { type: 1, components: [{
+        type: 3, custom_id: `cv:setday:${r.n}`, placeholder: "Pick the new day…",
+        options: [
+          { label: "Any day", value: "any" },
+          ...days.map((d) => ({
+            label: `${dayLabel(d)}${takenFor(r.item, d, approved, r.n).length ? " · ⚠️ taken" : ""}`.slice(0, 100),
+            value: d,
+            description: seatText(d, approved.filter((a) => a.n !== r.n)),
+          })),
+        ].slice(0, 25),
+      }] },
+      ...(r.status === "pending" ? [{ type: 1, components: [button("Back", `cv:pick:${r.n}`, 2)] }] : []),
+    ],
+  };
+}
+
+/** The schedule: every bookable run with who has the Driver and VIP seat. */
+async function scheduleMessage(): Promise<{ content: string; components: object[] }> {
+  const [count, approved, members, { line }] = await Promise.all([getBookingDays(), approvedRequests(), listMembers(true), lineUp()]);
+  const name = (id: string) => escapeMd(members.find((m) => m.id === id)?.name ?? "?");
+  const lines = upcomingDays(count).map((d) => {
+    const h = seatHolders(d, approved);
+    const driver = h.driver ? `**${name(h.driver.buyerId)}**` : "free";
+    const vip = !h.vip ? "free"
+      : h.vip.item === "epic" ? (h.vip.partnerId ? `**${name(h.vip.partnerId)}**` : `${name(h.vip.buyerId)}'s pick`)
+      : `**${name(h.vip.buyerId)}**`;
+    const waiting = line.filter((r) => r.day === d)
+      .map((r) => `${name(r.buyerId)} (${r.item === "epic" ? "Epic" : r.item === "vip" ? "VIP" : "Driver"})`);
+    return `**${dayLabel(d)}** · 🚗 ${driver} · 👑 ${vip}${waiting.length ? `\n-# ⏳ waiting: ${waiting.join(", ")}` : ""}`;
+  });
+  const anyDay = line.filter((r) => !r.day).length;
+  return {
+    content: `🗓️ **Caravan schedule** (next ${count} days)\n${lines.join("\n")}${anyDay ? `\n-# ${anyDay} waiting request(s) for any day: /caravan-admin queue` : ""}`.slice(0, 1990),
+    components: [],
   };
 }
 
@@ -324,7 +464,11 @@ export async function handleCaravanAdmin(interaction: any) {
   const sub = interaction.data.options?.[0];
   const opt = (n: string) => sub?.options?.find((o: any) => o.name === n)?.value;
   if (sub?.name === "instant") return openForm("sell");
-  const msg = sub?.name === "review" ? await reviewCard(Number(opt("ticket"))) : await queueMessage();
+  const msg =
+    sub?.name === "review" ? await reviewCard(Number(opt("ticket")))
+    : sub?.name === "move" ? await leaderDayPicker(Number(opt("ticket")))
+    : sub?.name === "schedule" ? await scheduleMessage()
+    : await queueMessage();
   return Response.json({ type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE, data: { ...msg, flags: 64 } });
 }
 
@@ -333,8 +477,11 @@ const updateWith = (msg: { content: string; components: object[] }) =>
 
 /** Approves and tells the requester; the card turns into the result. */
 async function doApprove(interaction: any, n: number, payer?: string) {
-  const members = await listMembers(true);
+  const [members, current, approved] = await Promise.all([listMembers(true), getRequest(n), approvedRequests()]);
   const name = (id: string) => members.find((m) => m.id === id)?.name ?? "?";
+  if (current?.day && takenFor(current.item, current.day, approved, n).length) {
+    return updateWith(await leaderDayPicker(n, `⚠️ Not approved: that seat on **${dayLabel(current.day)}** was booked meanwhile. Pick another day, then approve.`));
+  }
   const res = await approveRequest(n, whoIs(interaction), payer);
   if (!res.ok && res.reason === "short") {
     const why = res.short.map((p) => `${escapeMd(name(p.memberId))} needs ${dp(p.cost)}, has ${dp(p.balance)}`).join(" · ");
@@ -344,15 +491,31 @@ async function doApprove(interaction: any, n: number, payer?: string) {
   const r = res.request;
   const paid = res.payers.map((p) => `${escapeMd(name(p.memberId))} ${dp(p.before)} → **${dp(p.after)}**`).join(" · ");
   try {
-    await sendDm(r.by, `✅ Your caravan request (ticket #${r.n}, ${ITEMS[r.item]} for ${name(r.buyerId)}) was approved.\n${paid}`);
+    await sendDm(r.by, `✅ Your caravan request (ticket #${r.n}, ${ITEMS[r.item]} for ${name(r.buyerId)}, ${r.day ? dayLabel(r.day) : "any day"}) was approved.\n${paid}`);
   } catch { /* DMs off: the leader still sees the result */ }
-  return updateWith({ content: `✅ Approved ticket #${r.n} · ${ITEMS[r.item]} for **${escapeMd(name(r.buyerId))}**\n${paid}`, components: [] });
+  return updateWith({ content: `✅ Approved ticket #${r.n} · ${ITEMS[r.item]} for **${escapeMd(name(r.buyerId))}** · 📅 ${r.day ? dayLabel(r.day) : "any day"}\n${paid}`, components: [] });
 }
 
 /** Buttons, the queue dropdown and the two small forms (decline reason, other payer). */
 export async function handleCaravanComponent(interaction: any) {
   if (!isLeader(interaction)) return reply("🔒 Leadership only.");
   const [, action, nText, extra] = String(interaction.data.custom_id).split(":");
+
+  if (action === "day") return updateWith(await leaderDayPicker(Number(nText)));
+  if (action === "setday") {
+    const n = Number(nText);
+    const value = String(interaction.data.values?.[0] ?? "any");
+    const r = await getRequest(n);
+    if (!r) return update("❓ No request with that ticket.");
+    if (value !== "any" && takenFor(r.item, value, await approvedRequests(), n).length) {
+      return updateWith(await leaderDayPicker(n, `⚠️ That seat on **${dayLabel(value)}** is taken. Pick another day.`));
+    }
+    await setRequestDay(n, value === "any" ? null : value);
+    const label = value === "any" ? "any day" : dayLabel(value);
+    if (r.status === "pending") return updateWith(await reviewCard(n, `📅 Moved to **${label}**.`));
+    return update(`📅 Ticket #${n} (${ITEMS[r.item]}) is now on **${label}**.`);
+  }
+
   const n = Number(interaction.data.values?.[0] ?? nText); // dropdown pick, or the ticket in the button id
 
   if (action === "pick") return updateWith(await reviewCard(n));
@@ -389,7 +552,7 @@ export async function handleCaravanModal(interaction: any) {
     const members = await listMembers(true);
     const name = (id: string) => members.find((m) => m.id === id)?.name ?? "?";
     try {
-      await sendDm(r.by, `❌ Your caravan request (ticket #${r.n}, ${ITEMS[r.item]} for ${name(r.buyerId)}) was declined.${reason ? `\nReason: ${reason}` : ""}`);
+      await sendDm(r.by, `❌ Your caravan request (ticket #${r.n}, ${ITEMS[r.item]} for ${name(r.buyerId)}, ${r.day ? dayLabel(r.day) : "any day"}) was declined.${reason ? `\nReason: ${reason}` : ""}`);
     } catch { /* DMs off */ }
     return updateWith({ content: `❌ Declined ticket #${r.n} · ${ITEMS[r.item]} for **${escapeMd(name(r.buyerId))}**${reason ? ` · ${escapeMd(reason)}` : ""}`, components: [] });
   }
@@ -421,10 +584,23 @@ export async function handleCaravanAutocomplete(interaction: any) {
   const [{ line: queue }, members] = await Promise.all([lineUp(), listMembers(true)]);
   const name = (id: string) => members.find((m) => m.id === id)?.name ?? "?";
   const typed = String(focused?.value ?? "");
+  const matches = (r: ShopRequest) =>
+    !typed || String(r.n).startsWith(typed.replace("#", "")) || name(r.buyerId).toLowerCase().includes(typed.toLowerCase());
+
+  // move: approved bookings still to come (or with no day), newest first, then the waiting ones
+  if (sub?.name === "move") {
+    const booked = (await approvedRequests()).filter((r) => !r.day || !isPast(r.day)).reverse();
+    const choices = [...booked, ...queue].filter(matches).slice(0, 25).map((r) => ({
+      name: `${r.status === "approved" ? "✅" : "⏳"} ${ITEMS[r.item]} · ${name(r.buyerId)} · ${r.day ? dayLabel(r.day) : "any day"} · ticket #${r.n}`.slice(0, 100),
+      value: r.n,
+    }));
+    return Response.json({ type: InteractionResponseType.APPLICATION_COMMAND_AUTOCOMPLETE_RESULT, data: { choices } });
+  }
+
   const choices = queue
     .map((r, i) => ({ r, place: i + 1 }))
     .filter(({ r }) => admin || r.by === user.id)
-    .filter(({ r }) => !typed || String(r.n).startsWith(typed.replace("#", "")) || name(r.buyerId).toLowerCase().includes(typed.toLowerCase()))
+    .filter(({ r }) => matches(r))
     .slice(0, 25)
     .map(({ r, place }) => ({ name: `${ordinal(place)} in line · ${ITEMS[r.item]} · ${name(r.buyerId)} · ticket #${r.n}`.slice(0, 100), value: r.n }));
   return Response.json({ type: InteractionResponseType.APPLICATION_COMMAND_AUTOCOMPLETE_RESULT, data: { choices } });

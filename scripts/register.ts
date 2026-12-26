@@ -159,6 +159,8 @@ const caravanAdminCommand = {
     { type: 1, name: "queue", description: "Everyone waiting, in order, with a review dropdown" },
     { type: 1, name: "review", description: "One request: Approve · Decline · Someone else pays", options: [ticketOption] },
     { type: 1, name: "instant", description: "Form for a player who asks you directly: sold now, or queued if short" },
+    { type: 1, name: "schedule", description: "Each caravan run: who has the Driver and VIP seat" },
+    { type: 1, name: "move", description: "Change the day of a ticket (even an approved one)", options: [ticketOption] },
   ],
 };
 
@@ -211,6 +213,10 @@ const commands = [
       { type: 1, name: "buy", description: "A member buys a seat (refused if they can't afford it)", options: [memberPick, itemOption] },
       { type: 1, name: "unbuy", description: "Take back a member's latest purchase", options: [memberPick] },
       { type: 1, name: "balance", description: "A member's Dragon Points: earned, spent, balance", options: [memberPick] },
+      {
+        type: 1, name: "caravan-days", description: "How far ahead people can book a caravan day",
+        options: [{ type: 4, name: "days", description: "7 or 14", required: true, choices: [{ name: "7 days", value: 7 }, { name: "14 days", value: 14 }] }],
+      },
     ],
   },
   {

@@ -40,7 +40,7 @@ export async function handleDev(interaction: any) {
   if (!isDev(interaction)) return reply("🔒 Developer only.");
   const sub = interaction.data.options?.[0]?.name;
   if (sub === "ad-images") return handleAdImagesUpload(interaction);
-  if (["price", "buy", "unbuy", "balance"].includes(sub)) return handleShop(interaction);
+  if (["price", "buy", "unbuy", "balance", "caravan-days"].includes(sub)) return handleShop(interaction);
   return handleRoster(interaction);
 }
 

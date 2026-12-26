@@ -18,7 +18,7 @@ import { handleBonus } from "@/lib/commands/bonus";
 import { handleRemind } from "@/lib/commands/remind";
 import {
   handleCaravan, handleCaravanAdmin, handleCaravanAutocomplete, handleCaravanComponent, handleCaravanModal,
-  handleShopDraftButton, handleShopForm,
+  handleShopDay, handleShopDraftButton, handleShopForm,
 } from "@/lib/commands/shopForm";
 
 // Run this function in Singapore, next to the Firestore database.
@@ -59,7 +59,7 @@ export async function POST(req: Request) {
   // Anything that can change scores or the roster: redraw the live boards once the reply is sent.
   const changes =
     (type === InteractionType.APPLICATION_COMMAND && ["ad", "cheese", "dev", "bonus"].includes(name ?? "")) ||
-    (type === InteractionType.MESSAGE_COMPONENT && /^(ad|roster):|^cv:(ok|okpay):|^shopdraft:yes:/.test(customId)) ||
+    (type === InteractionType.MESSAGE_COMPONENT && /^(ad|roster):|^cv:(ok|okpay):|^shopday:/.test(customId)) ||
     (type === InteractionType.MODAL_SUBMIT && /^(elixir|kvk):|^cvpayer:|^shop:sell$/.test(customId));
   if (changes) after(refreshLiveBoards);
 
@@ -97,6 +97,7 @@ export async function POST(req: Request) {
     if (customId.startsWith("bd:")) return handleBoardButton(interaction);
     if (customId.startsWith("sb:")) return handleSbButton(interaction);
     if (customId.startsWith("shopdraft:")) return handleShopDraftButton(interaction);
+    if (customId.startsWith("shopday:")) return handleShopDay(interaction);
     if (customId.startsWith("cv:")) return handleCaravanComponent(interaction);
   }
 

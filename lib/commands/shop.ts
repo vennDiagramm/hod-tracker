@@ -9,11 +9,18 @@ import { reply, escapeMd, whoIs } from "../discord";
 import { resolveMember } from "../roster";
 import { ITEMS, buy, getBalances, getPrices, isItem, listPurchases, setPrice, trackedWeeks, undoLastPurchase } from "../dragonPoints";
 import { weekStandings } from "../standings";
+import { setBookingDays } from "../caravanDays";
 import { weekNumber, mondayOf } from "../time";
 
 export async function handleShop(interaction: any) {
   const sub = interaction.data.options?.[0];
   const opt = (name: string) => sub?.options?.find((o: any) => o.name === name)?.value;
+
+  if (sub?.name === "caravan-days") {
+    const days = Number(opt("days")) === 14 ? 14 : 7;
+    await setBookingDays(days);
+    return reply(`📅 Caravan days can now be booked **${days} days** ahead.`);
+  }
 
   if (sub?.name === "price") {
     const item = opt("item");
