@@ -21,8 +21,12 @@ import { reply, isLeader, escapeMd, whoIs, replyWithButtons, button, update } fr
 import { listMembers, type Member } from "../roster";
 import { getBalances, getPrices, ITEMS, isItem, type Item } from "../dragonPoints";
 import {
-  addDays, dayLabel, getBookingDays, isPast, nextFreeDay, seatHolders, seatText, takenFor, upcomingDays,
+  addDays, dayLabel, getBookingDays, isPast, nextFreeDay, runHour, seatHolders, seatText, takenFor, upcomingDays,
 } from "../caravanDays";
+
+/** "Wed Dec 30 · 16:00 KT", "any day · 16:00 KT" or "any day". */
+const whenText = (r: { day?: string; time?: number }) =>
+  r.day ? dayLabel(r.day) : r.time ? `any day · ${r.time}:00 KT` : "any day";
 import { sendDm } from "../reminders";
 import {
   approveRequest, canAfford, closeRequest, createRequest, getRequest, lineUp, listRequests, payersFor,
@@ -53,7 +57,7 @@ function matchOne(text: string, members: Member[]): { member?: Member; suggest?:
 function describe(r: ShopRequest, name: (id: string) => string): string {
   const who = r.partnerId ? `${escapeMd(name(r.buyerId))} + ${escapeMd(name(r.partnerId))} (VIP)` : escapeMd(name(r.buyerId));
   const pay = payersFor(r).map((p) => `${escapeMd(name(p.memberId))} ${dp(p.cost)}`).join(" · ");
-  const when = r.day ? ` · 📅 ${dayLabel(r.day)}${r.status === "pending" && isPast(r.day) ? " ⏰ day passed" : ""}` : " · 📅 any day";
+  const when = ` · 📅 ${whenText(r)}${r.day && r.status === "pending" && isPast(r.day) ? " ⏰ day passed" : ""}`;
   return `${ITEMS[r.item]} · ${who}${when}\n-# ticket #${r.n} · pays: ${pay}${r.note ? ` · 📝 ${escapeMd(r.note)}` : ""} · by ${escapeMd(r.byName)} ${ago(r.at)}`;
 }
 
@@ -86,8 +90,12 @@ async function openForm(mode: "request" | "sell" = "request") {
             { label: "Partner pays everything", value: "partner" },
           ],
         }),
-        label("Note for leaders", "Optional, e.g. \"my partner pays\".", {
-          type: 4, custom_id: "note", style: 2, required: false, max_length: 200,
+        label("Time", "Pick one, then the date comes next. Leave empty: any time.", {
+          type: 3, custom_id: "time", required: false, min_values: 0, max_values: 1,
+          options: [
+            { label: "16:00 KT", value: "16", description: "Mon · Wed · Fri · Sun" },
+            { label: "21:00 KT", value: "21", description: "Tue · Thu · Sat" },
+          ],
         }),
       ],
     },
@@ -132,7 +140,8 @@ export async function handleShopForm(interaction: any) {
     ...(partnerM ? { partnerId: partnerM.id } : {}),
     pays,
     item,
-    note: (v.note ?? "").trim(),
+    note: "",
+    ...(v.time === "16" || v.time === "21" ? { time: Number(v.time) } : {}),
     ...(instant ? { instant: true } : {}),
   };
 
@@ -153,23 +162,24 @@ export async function handleShopForm(interaction: any) {
   // Next: which day (a form holds only 5 boxes, so the day is asked right after it).
   return Response.json({
     type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
-    data: { ...(await dayPicker(id, draft.item)), flags: 64 },
+    data: { ...(await dayPicker(id, draft.item, draft.time)), flags: 64 },
   });
 }
 
-/** "📅 Which day?": Any day + the bookable runs, each showing its seats. */
-async function dayPicker(draftId: string, item: Item, note = ""): Promise<{ content: string; components: object[] }> {
+/** "📅 Which date?": Any day + the bookable runs (at the picked time), each showing its seats. */
+async function dayPicker(draftId: string, item: Item, time?: number, note = ""): Promise<{ content: string; components: object[] }> {
   const [count, approved] = await Promise.all([getBookingDays(), approvedRequests()]);
-  const days = upcomingDays(count);
+  const days = upcomingDays(count).filter((d) => !time || runHour(d) === time);
+  const at = time ? `${time}:00 KT runs` : "runs are 16:00 KT (Mon/Wed/Fri/Sun) and 21:00 KT (Tue/Thu/Sat)";
   return {
-    content: `${note ? `${note}\n` : ""}📅 **Which day?** ${ITEMS[item]} · runs are 16:00 KT (Mon/Wed/Fri/Sun) and 21:00 KT (Tue/Thu/Sat). Nothing is saved until you pick.`,
+    content: `${note ? `${note}\n` : ""}📅 **Which date?** ${ITEMS[item]} · ${at}. Nothing is saved until you pick.`,
     components: [
       {
         type: 1,
         components: [{
           type: 3, custom_id: `shopday:${draftId}`, placeholder: "Pick a day…",
           options: [
-            { label: "Any day", value: "any", description: "No preference: leaders pick" },
+            { label: time ? `Any day at ${time}:00 KT` : "Any day", value: "any", description: "No preference: leaders pick" },
             ...days.map((d) => ({
               label: `${dayLabel(d)}${takenFor(item, d, approved).length ? " · ⚠️ taken" : ""}`.slice(0, 100),
               value: d,
@@ -197,7 +207,7 @@ export async function handleShopDay(interaction: any) {
     await takeDraft(id);
     return update("↩️ Cancelled. Nothing was saved.");
   }
-  if (value === "pick") return updateWith(await dayPicker(id, draft.item));
+  if (value === "pick") return updateWith(await dayPicker(id, draft.item, draft.time));
 
   const day = value === "any" ? undefined : value;
   if (day) {
@@ -206,7 +216,7 @@ export async function handleShopDay(interaction: any) {
     if (taken.length) {
       // The seat is booked: offer the next free run, the same run next week, or cancel.
       const seats = taken.map((t) => (t === "vip" ? "VIP" : "Driver")).join(" and ");
-      const free = nextFreeDay(draft.item, day, approved);
+      const free = nextFreeDay(draft.item, day, approved, Date.now(), undefined, draft.time); // stays at their time
       const week = addDays(day, 7);
       const weekFree = !takenFor(draft.item, week, approved).length;
       return updateWith({
@@ -246,7 +256,7 @@ export async function handleShopDraftButton(interaction: any) {
     return update("↩️ Nothing was saved. Run /caravan request again and check the spelling.");
   }
   if (draft.instant && !isLeader(interaction)) return update("🔒 Leadership only.");
-  return updateWith(await dayPicker(id, draft.item));
+  return updateWith(await dayPicker(id, draft.item, draft.time));
 }
 
 /** Saves the request and writes the receipt. */
@@ -258,7 +268,7 @@ async function finishRequest(draft: Draft, members: Member[]): Promise<string> {
   const name = (id: string) => members.find((m) => m.id === id)?.name ?? "?";
   const lines = [
     `🧾 **Receipt** · you're **${ordinal(placeOf(queue, r.n))} in line** · ticket #${r.n}`,
-    `**${ITEMS[r.item]}** · ${dp(r.cost)} · 📅 ${r.day ? dayLabel(r.day) : "any day"}`,
+    `**${ITEMS[r.item]}** · ${dp(r.cost)} · 📅 ${whenText(r)}`,
     `For: **${escapeMd(name(r.buyerId))}**${r.partnerId ? ` · VIP: **${escapeMd(name(r.partnerId))}**` : ""}`,
     ...payersFor(r).map((p) => {
       const bal = balanceOf(p.memberId);
@@ -292,7 +302,7 @@ async function sellNow(draft: Draft, members: Member[]): Promise<string> {
     const { line } = await lineUp();
     return [
       `🧾 **Added to the line** · **${ordinal(placeOf(line, r.n))} in line** · ticket #${r.n}`,
-      `**${ITEMS[r.item]}** · ${dp(r.cost)} · 📅 ${r.day ? dayLabel(r.day) : "any day"}`,
+      `**${ITEMS[r.item]}** · ${dp(r.cost)} · 📅 ${whenText(r)}`,
       `For: **${escapeMd(name(r.buyerId))}**${r.partnerId ? ` · VIP: **${escapeMd(name(r.partnerId))}**` : ""}`,
       ...short.map((p) => `⚠️ ${escapeMd(name(p.memberId))} can't afford it yet: needs ${dp(p.cost)}, has ${dp(balanceOf(p.memberId))} (short by ${dp(p.cost - balanceOf(p.memberId))})`),
       ...(r.note ? [`📝 ${escapeMd(r.note)}`] : []),
@@ -305,7 +315,7 @@ async function sellNow(draft: Draft, members: Member[]): Promise<string> {
   const paid = res.payers.map((p) => `${escapeMd(name(p.memberId))} ${dp(p.before)} → **${dp(p.after)}**`).join(" · ");
   return [
     `🧾 **Sold** · ticket #${r.n}`,
-    `**${ITEMS[r.item]}** · ${dp(r.cost)} · 📅 ${r.day ? dayLabel(r.day) : "any day"}`,
+    `**${ITEMS[r.item]}** · ${dp(r.cost)} · 📅 ${whenText(r)}`,
     `For: **${escapeMd(name(r.buyerId))}**${r.partnerId ? ` · VIP: **${escapeMd(name(r.partnerId))}**` : ""}`,
     paid,
     ...(r.note ? [`📝 ${escapeMd(r.note)}`] : []),
@@ -367,7 +377,7 @@ async function reviewCard(n: number, note = ""): Promise<{ content: string; comp
     ...(note ? [note, ""] : []),
     `🛒 **${ordinal(placeOf(queue, r.n))} in line** · ticket #${r.n}`,
     `**${ITEMS[r.item]}** · ${dp(r.cost)}`,
-    `📅 ${r.day ? dayLabel(r.day) : "Any day"}${r.day && isPast(r.day) ? " · ⏰ day passed: change the day or decline" : ""}`,
+    `📅 ${whenText(r)}${r.day && isPast(r.day) ? " · ⏰ day passed: change the day or decline" : ""}`,
     ...(r.day && takenFor(r.item, r.day, approved, r.n).length ? ["⚠️ That seat is already booked that day: change the day before approving."] : []),
     `For: **${escapeMd(name(r.buyerId))}**${r.partnerId ? ` · VIP: **${escapeMd(name(r.partnerId))}**` : ""}`,
     ...pays,
@@ -395,7 +405,7 @@ async function leaderDayPicker(n: number, note = ""): Promise<{ content: string;
   const name = (id: string) => members.find((m) => m.id === id)?.name ?? "?";
   const days = upcomingDays(Math.max(count, 14));
   return {
-    content: `${note ? `${note}\n` : ""}📅 **Change day** · ticket #${r.n} · ${ITEMS[r.item]} for **${escapeMd(name(r.buyerId))}** · now: ${r.day ? dayLabel(r.day) : "any day"}`,
+    content: `${note ? `${note}\n` : ""}📅 **Change day** · ticket #${r.n} · ${ITEMS[r.item]} for **${escapeMd(name(r.buyerId))}** · now: ${whenText(r)}`,
     components: [
       { type: 1, components: [{
         type: 3, custom_id: `cv:setday:${r.n}`, placeholder: "Pick the new day…",
@@ -491,9 +501,9 @@ async function doApprove(interaction: any, n: number, payer?: string) {
   const r = res.request;
   const paid = res.payers.map((p) => `${escapeMd(name(p.memberId))} ${dp(p.before)} → **${dp(p.after)}**`).join(" · ");
   try {
-    await sendDm(r.by, `✅ Your caravan request (ticket #${r.n}, ${ITEMS[r.item]} for ${name(r.buyerId)}, ${r.day ? dayLabel(r.day) : "any day"}) was approved.\n${paid}`);
+    await sendDm(r.by, `✅ Your caravan request (ticket #${r.n}, ${ITEMS[r.item]} for ${name(r.buyerId)}, ${whenText(r)}) was approved.\n${paid}`);
   } catch { /* DMs off: the leader still sees the result */ }
-  return updateWith({ content: `✅ Approved ticket #${r.n} · ${ITEMS[r.item]} for **${escapeMd(name(r.buyerId))}** · 📅 ${r.day ? dayLabel(r.day) : "any day"}\n${paid}`, components: [] });
+  return updateWith({ content: `✅ Approved ticket #${r.n} · ${ITEMS[r.item]} for **${escapeMd(name(r.buyerId))}** · 📅 ${whenText(r)}\n${paid}`, components: [] });
 }
 
 /** Buttons, the queue dropdown and the two small forms (decline reason, other payer). */
@@ -552,7 +562,7 @@ export async function handleCaravanModal(interaction: any) {
     const members = await listMembers(true);
     const name = (id: string) => members.find((m) => m.id === id)?.name ?? "?";
     try {
-      await sendDm(r.by, `❌ Your caravan request (ticket #${r.n}, ${ITEMS[r.item]} for ${name(r.buyerId)}, ${r.day ? dayLabel(r.day) : "any day"}) was declined.${reason ? `\nReason: ${reason}` : ""}`);
+      await sendDm(r.by, `❌ Your caravan request (ticket #${r.n}, ${ITEMS[r.item]} for ${name(r.buyerId)}, ${whenText(r)}) was declined.${reason ? `\nReason: ${reason}` : ""}`);
     } catch { /* DMs off */ }
     return updateWith({ content: `❌ Declined ticket #${r.n} · ${ITEMS[r.item]} for **${escapeMd(name(r.buyerId))}**${reason ? ` · ${escapeMd(reason)}` : ""}`, components: [] });
   }
@@ -591,7 +601,7 @@ export async function handleCaravanAutocomplete(interaction: any) {
   if (sub?.name === "move") {
     const booked = (await approvedRequests()).filter((r) => !r.day || !isPast(r.day)).reverse();
     const choices = [...booked, ...queue].filter(matches).slice(0, 25).map((r) => ({
-      name: `${r.status === "approved" ? "✅" : "⏳"} ${ITEMS[r.item]} · ${name(r.buyerId)} · ${r.day ? dayLabel(r.day) : "any day"} · ticket #${r.n}`.slice(0, 100),
+      name: `${r.status === "approved" ? "✅" : "⏳"} ${ITEMS[r.item]} · ${name(r.buyerId)} · ${whenText(r)} · ticket #${r.n}`.slice(0, 100),
       value: r.n,
     }));
     return Response.json({ type: InteractionResponseType.APPLICATION_COMMAND_AUTOCOMPLETE_RESULT, data: { choices } });

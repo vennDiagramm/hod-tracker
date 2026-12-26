@@ -14,7 +14,7 @@ const EVERYONE = [
   "`/leaderboards-card` Top 30 as a text card.",
   "`/sb` Survival Battle schedule in Kingdom Time and your own time. ◀ ▶ for other days; ⭐ marks slots that also count for AD.",
   "`/ad-guide` All 6 Alliance Duel days: matching Survival Battle slots and what counts any time that day.",
-  "`/caravan request` Ask for a caravan seat with Dragon Points (VIP 400 · Driver 1,000 · Epic Pass 1,400), then pick the day (16:00 KT Mon/Wed/Fri/Sun, 21:00 KT Tue/Thu/Sat). `/caravan status` shows your place in line; `/caravan cancel` takes it back.",
+  "`/caravan request` Ask for a caravan seat with Dragon Points (VIP 400 · Driver 1,000 · Epic Pass 1,400): pick the time (16:00 KT Mon/Wed/Fri/Sun or 21:00 KT Tue/Thu/Sat), then the date. `/caravan status` shows your place in line; `/caravan cancel` takes it back.",
   "`/remind elixir` · `add` · `list` · `remove` · `test` Private DMs 30, 15, 5 and 2 minutes before Elixir (pick your group) or your own repeating reminder, like Cheese at +22 KT.",
   "`/grade` How points work: AD grades, Cheese Trap, Elixir Scramble, KvK, Dragon Points.",
   "`/help` This list.",

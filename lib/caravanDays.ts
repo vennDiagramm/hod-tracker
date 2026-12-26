@@ -61,9 +61,9 @@ export function seatHolders(day: string, approved: Booking[], except?: number): 
 export const takenFor = (item: Item, day: string, approved: Booking[], except?: number): Seat[] =>
   seatsOf(item).filter((s) => seatHolders(day, approved, except)[s]);
 
-/** The soonest run after `day` (or from today) where every seat the package needs is free. */
-export function nextFreeDay(item: Item, after: string | null, approved: Booking[], now = Date.now(), except?: number): string | null {
-  const days = upcomingDays(60, now).filter((d) => !after || d > after);
+/** The soonest run after `day` (or from today), at `hour` if given, where every seat the package needs is free. */
+export function nextFreeDay(item: Item, after: string | null, approved: Booking[], now = Date.now(), except?: number, hour?: number): string | null {
+  const days = upcomingDays(60, now).filter((d) => (!after || d > after) && (!hour || runHour(d) === hour));
   return days.find((d) => !takenFor(item, d, approved, except).length) ?? null;
 }
 

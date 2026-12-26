@@ -28,6 +28,7 @@ export type ShopRequest = {
   cost: number;           // price when requested
   note: string;
   day?: string;           // caravan day picked (KT date); none = any day
+  time?: number;          // 16 or 21 (KT), picked in the form; with no day = any day at that time
   status: RequestStatus;
   at: number;
   decidedBy?: string;
